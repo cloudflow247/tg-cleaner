@@ -62,6 +62,96 @@ go build -o tg-cleaner .
 go install tg-cleaner@latest   # or your module path
 ```
 
+> **Clipboard (optional):** the TUI's "copy ID" uses your system clipboard. On
+> Linux that needs `xclip`, `xsel`, or `wl-clipboard` installed; without one,
+> tg-cleaner just shows the ID in the status bar instead.
+
+---
+
+## Instructions (step by step)
+
+Follow these in order the first time:
+
+1. **Get your API credentials** and export `TG_API_ID` / `TG_API_HASH`
+   (see [Prerequisites](#prerequisites)). Without them every command exits with a
+   reminder pointing to my.telegram.org.
+
+2. **Build** the binary: `go build -o tg-cleaner .`
+
+3. **Log in once:**
+
+   ```bash
+   ./tg-cleaner auth
+   ```
+
+   Enter your phone (with country code), then the login code Telegram sends you,
+   then your 2FA password if you have one. The session is saved encrypted, so you
+   won't log in again until you `logout`.
+
+4. **Look before you leap** — list and count your chats first:
+
+   ```bash
+   ./tg-cleaner stats
+   ./tg-cleaner list --type=channel
+   ```
+
+5. **Always preview destructive actions with `--dry-run`:**
+
+   ```bash
+   ./tg-cleaner clean --type=channel --action=leave --dry-run
+   ```
+
+   Inspect the printed `Action | Chat Name | Type | Status` table. Nothing has
+   changed yet.
+
+6. **Run it for real** once the preview looks right (add `-y` to skip the prompt):
+
+   ```bash
+   ./tg-cleaner clean --type=channel --action=leave
+   ```
+
+7. **Or use the interactive TUI** for hands-on cleanup:
+
+   ```bash
+   ./tg-cleaner            # opens the TUI; add --dry-run to preview every action
+   ```
+
+   Move with `↑/↓`, press `Space` to select chats (or `/` to filter, then `a` to
+   select all matches), then press `D` / `L` / `M` / `B` / `C` / `R` and confirm
+   with `y`. See the [TUI keybinds](#tui-keybinds) below.
+
+8. **When you're done**, optionally clear the saved session:
+
+   ```bash
+   ./tg-cleaner logout
+   ```
+
+### Typical workflows
+
+```bash
+# Leave every channel you've joined (preview, then commit):
+./tg-cleaner clean --type=channel --action=leave --dry-run
+./tg-cleaner clean --type=channel --action=leave -y
+
+# Delete chats whose last message is the "X joined Telegram" system notice:
+./tg-cleaner clean --filter="--service joined Telegram" --action=delete --dry-run
+
+# Mute every group:
+./tg-cleaner clean --type=group --action=mute -y
+
+# Mass-clear history of muted DMs:
+./tg-cleaner clean "--type=dm --muted" --action=clear --dry-run
+
+# Back up the full dialog list before cleaning:
+./tg-cleaner export --format=json > dialogs-backup.json
+
+# Block a known spammer:
+./tg-cleaner block --user=@spammer
+```
+
+> `--filter` takes a single quoted string of filter tokens (see
+> [Filtering](#filtering)); `--type` is a shortcut for `--type=…` inside it.
+
 ---
 
 ## First-time setup
@@ -197,8 +287,9 @@ Example: `--type=group --muted standup`
 | `E` | **Export** selected to `tg-cleaner-export.json` |
 | `q` / `Ctrl+C` | Quit |
 
-In the **detail** panel: `D L M B C R` act on that one chat, `y` shows its ID,
-`Esc` returns to the list. In a **confirmation** prompt: `y` to proceed, `n` /
+In the **detail** panel: `D L M B C R` act on that one chat (ignoring any
+multi-selection), `y` / `c` copy its Telegram ID to the clipboard, `Esc` returns
+to the list. In a **confirmation** prompt: `y` to proceed, `n` /
 `Esc` to cancel.
 
 ---

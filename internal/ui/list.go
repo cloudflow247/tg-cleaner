@@ -96,12 +96,13 @@ func (m *Model) rowLine(vi int) string {
 	name := truncate(d.Name, avail/2)
 	preview := truncate(oneLine(d.LastMessage), avail-lipgloss.Width(name)-3)
 
+	// Keep the row text unstyled: a single row-level style is applied below so
+	// the whole line (including the selected green background) renders uniformly.
+	// Nesting an inner style here would leave its colors stuck mid-row.
 	text := fmt.Sprintf("%s %s  %s %s — %s%s",
-		cursor, check, d.Type.Icon(), name, theme.Dim.Render(preview), badges)
+		cursor, check, d.Type.Icon(), name, preview, badges)
 
 	switch {
-	case m.selected[d.ID] && vi == m.cursor:
-		return theme.RowSelected.Width(m.width).Render(text)
 	case m.selected[d.ID]:
 		return theme.RowSelected.Width(m.width).Render(text)
 	case vi == m.cursor:

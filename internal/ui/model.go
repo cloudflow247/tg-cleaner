@@ -48,8 +48,9 @@ type Model struct {
 	filterStr   string
 	filterInput textinput.Model
 
-	pending actions.Action // action awaiting confirmation
-	result  *actions.Result
+	pending        actions.Action // action awaiting confirmation
+	pendingTargets []tgc.Dialog   // snapshot of dialogs the pending action will hit
+	result         *actions.Result
 
 	progDone, progTotal int
 	progName            string
@@ -209,6 +210,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case progressMsg:
 		if msg.finished {
 			m.result = &msg.result
+			m.applyResult(msg.result)
 			m.mode = modeSummary
 			return m, nil
 		}
@@ -228,7 +230,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case modeSummary:
 			m.mode = modeList
 			m.result = nil
-			return m, nil
+			return m, m.maybeLoadMore()
 		default:
 			return m.updateList(msg)
 		}
@@ -336,13 +338,45 @@ func (m *Model) move(delta int) {
 }
 
 func (m *Model) confirmAction(a actions.Action) (tea.Model, tea.Cmd) {
-	if len(m.actionTargets()) == 0 {
+	targets := m.actionTargets()
+	if len(targets) == 0 {
 		m.status = "nothing to act on"
 		return m, nil
 	}
 	m.pending = a
+	m.pendingTargets = targets
 	m.mode = modeConfirm
 	return m, nil
+}
+
+// applyResult prunes the dialog list and selection after a (non-dry) run so the
+// UI never shows ghosts of chats that were deleted or left.
+func (m *Model) applyResult(r actions.Result) {
+	if m.dryRun {
+		return
+	}
+	removesDialog := m.pending.Verb == "delete" || m.pending.Verb == "leave"
+	removed := make(map[int64]bool)
+	for _, o := range r.Outcomes {
+		if o.Status != "ok" {
+			continue
+		}
+		delete(m.selected, o.Dialog.ID)
+		if removesDialog {
+			removed[o.Dialog.ID] = true
+		}
+	}
+	if len(removed) == 0 {
+		return
+	}
+	kept := m.dialogs[:0]
+	for _, d := range m.dialogs {
+		if !removed[d.ID] {
+			kept = append(kept, d)
+		}
+	}
+	m.dialogs = kept
+	m.recomputeView()
 }
 
 func (m *Model) exportSelected() {

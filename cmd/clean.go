@@ -56,7 +56,7 @@ var cleanCmd = &cobra.Command{
 				return nil
 			}
 
-			fmt.Printf("%s %d dialog(s)", strings.Title(act.Verb), len(targets))
+			fmt.Printf("%s %d dialog(s)", act.Name, len(targets))
 			if flagDryRun {
 				fmt.Print("  [DRY-RUN]")
 			}
@@ -71,7 +71,7 @@ var cleanCmd = &cobra.Command{
 
 			result := actions.RunBulk(ctx, api, act, targets, actions.Options{DryRun: flagDryRun},
 				func(done, total int, d tgc.Dialog) {
-					fmt.Fprintf(os.Stderr, "\r%s %d/%d %-40s", strings.Title(act.Verb), done, total, truncate(d.Name, 38))
+					fmt.Fprintf(os.Stderr, "\r%s %d/%d %-40s", act.Name, done, total, truncate(d.Name, 38))
 				})
 			fmt.Fprintln(os.Stderr)
 

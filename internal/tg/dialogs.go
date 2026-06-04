@@ -155,10 +155,16 @@ func (p *Pager) Next(ctx context.Context, api *tg.Client) ([]Dialog, error) {
 		p.done = true
 		return out, nil
 	}
+	prevID, prevDate := p.offsetID, p.offsetDate
 	p.offsetID = ld.TopMessage
 	p.offsetPeer = inputPeerFor(ld.Peer, userByID, chatByID)
 	if m, ok := msgByKey[msgKey(ld.Peer, ld.TopMessage)]; ok {
 		p.offsetDate = messageDate(m)
+	}
+	// Guard against a non-advancing cursor (e.g. pinned-dialog edge cases) that
+	// would otherwise loop forever.
+	if p.offsetID == prevID && p.offsetDate == prevDate {
+		p.done = true
 	}
 	return out, nil
 }

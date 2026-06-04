@@ -2,11 +2,14 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"tg-cleaner/internal/actions"
+	tgc "tg-cleaner/internal/tg"
 	"tg-cleaner/internal/theme"
 )
 
@@ -27,20 +30,27 @@ func (m *Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.confirmFromDetail(actions.Clear())
 	case "R":
 		return m.confirmFromDetail(actions.Report())
-	case "y":
+	case "y", "c":
 		if d, ok := m.currentDialog(); ok {
-			m.status = fmt.Sprintf("id %d", d.ID) // "copy ID" surrogate: shows the ID
+			id := strconv.FormatInt(d.ID, 10)
+			if err := clipboard.WriteAll(id); err != nil {
+				m.status = "ID " + id + " (clipboard unavailable: " + err.Error() + ")"
+			} else {
+				m.status = "copied ID " + id + " to clipboard"
+			}
 		}
 	}
 	return m, nil
 }
 
-// confirmFromDetail acts on just the focused dialog regardless of selection.
+// confirmFromDetail acts on just the focused dialog, ignoring any multi-selection.
 func (m *Model) confirmFromDetail(a actions.Action) (tea.Model, tea.Cmd) {
-	if _, ok := m.currentDialog(); !ok {
+	d, ok := m.currentDialog()
+	if !ok {
 		return m, nil
 	}
 	m.pending = a
+	m.pendingTargets = []tgc.Dialog{d}
 	m.mode = modeConfirm
 	return m, nil
 }

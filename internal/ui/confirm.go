@@ -46,7 +46,7 @@ func (m *Model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // startAction launches the bulk run in a goroutine, streaming progress back.
 func (m *Model) startAction() (tea.Model, tea.Cmd) {
-	targets := m.actionTargets()
+	targets := m.pendingTargets
 	if len(targets) == 0 {
 		m.mode = modeList
 		return m, nil
@@ -70,7 +70,7 @@ func (m *Model) startAction() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) confirmView() string {
-	targets := m.actionTargets()
+	targets := m.pendingTargets
 	verb := strings.ToUpper(m.pending.Name)
 
 	var b strings.Builder
@@ -98,9 +98,8 @@ func (m *Model) confirmView() string {
 
 func (m *Model) runningView() string {
 	bar := progressBar(m.progDone, m.progTotal, 30)
-	body := fmt.Sprintf("%s %s\n\n%s %d / %d\n%s",
-		theme.Highlight.Render(strings.Title(m.pending.Verb)+"ing…"),
-		theme.Dim.Render(m.progName),
+	body := fmt.Sprintf("%s\n\n%s %d / %d\n%s",
+		theme.Highlight.Render(m.pending.Name+"…"),
 		bar, m.progDone, m.progTotal,
 		theme.Dim.Render(oneLine(m.progName)))
 	return theme.Border.Width(min(m.width-4, 60)).Render(body)
