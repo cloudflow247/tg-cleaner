@@ -34,8 +34,14 @@ func (m *Model) headerView() string {
 	if m.filterStr != "" {
 		filt = m.filterStr
 	}
+	loaded := fmt.Sprintf("%d", len(m.dialogs))
+	if m.loading {
+		loaded += "+…"
+	} else if m.allLoaded {
+		loaded += " (all)"
+	}
 	left := fmt.Sprintf(" XLAB.CODES  filter: %s%s", filt, dry)
-	right := fmt.Sprintf("selected: %d  •  loaded: %d ", len(m.selected), len(m.dialogs))
+	right := fmt.Sprintf("selected: %d  •  loaded: %s ", len(m.selected), loaded)
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {
 		gap = 1
@@ -45,6 +51,9 @@ func (m *Model) headerView() string {
 
 func (m *Model) rowsView() string {
 	if len(m.view) == 0 {
+		if m.loading || !m.allLoaded {
+			return theme.Dim.Render("  loading dialogs…")
+		}
 		return theme.Dim.Render("  no dialogs match the current filter")
 	}
 	var lines []string

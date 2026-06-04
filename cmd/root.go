@@ -51,27 +51,20 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	}
 
 	return tgc.WithClient(ctx, true, func(ctx context.Context, api *tg.Client) error {
-		var (
-			selfID  int64
-			dialogs []tgc.Dialog
-		)
-		err := theme.Connecting("connecting & loading dialogs", func() error {
+		var selfID int64
+		err := theme.Connecting("connecting", func() error {
 			id, err := tgc.Self(ctx, api)
 			if err != nil {
 				return err
 			}
 			selfID = id
-			ds, err := tgc.FetchAll(ctx, api, id)
-			if err != nil {
-				return err
-			}
-			dialogs = ds
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		return ui.Run(ctx, api, selfID, dialogs, flagDryRun)
+		// Dialogs load lazily inside the TUI, so it opens immediately.
+		return ui.Run(ctx, api, selfID, flagDryRun)
 	})
 }
 

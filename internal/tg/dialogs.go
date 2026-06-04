@@ -84,60 +84,98 @@ func Self(ctx context.Context, api *tg.Client) (int64, error) {
 	return 0, fmt.Errorf("could not determine self user")
 }
 
-// FetchAll pages through every dialog in batches of 50 and returns the flat list.
-func FetchAll(ctx context.Context, api *tg.Client, selfID int64) ([]Dialog, error) {
-	var out []Dialog
-	var (
-		offsetDate int
-		offsetID   int
-		offsetPeer tg.InputPeerClass = &tg.InputPeerEmpty{}
-	)
+// batchSize is how many dialogs each MessagesGetDialogs call requests.
+const batchSize = 50
+
+// Pager fetches dialogs lazily, one batch of 50 at a time, tracking the
+// offset_date/offset_id/offset_peer cursor between calls. It is not safe for
+// concurrent use: callers must serialize Next (the TUI runs one load at a time).
+type Pager struct {
+	selfID     int64
+	offsetDate int
+	offsetID   int
+	offsetPeer tg.InputPeerClass
+	done       bool
+}
+
+// NewPager creates a pager positioned at the start of the dialog list.
+func NewPager(selfID int64) *Pager {
+	return &Pager{selfID: selfID, offsetPeer: &tg.InputPeerEmpty{}}
+}
+
+// Done reports whether the pager has exhausted the dialog list.
+func (p *Pager) Done() bool { return p.done }
+
+// Next fetches the next batch of dialogs and advances the cursor. It returns an
+// empty slice once exhausted; check Done to stop looping.
+func (p *Pager) Next(ctx context.Context, api *tg.Client) ([]Dialog, error) {
+	if p.done {
+		return nil, nil
+	}
+	resp, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
+		OffsetDate: p.offsetDate,
+		OffsetID:   p.offsetID,
+		OffsetPeer: p.offsetPeer,
+		Limit:      batchSize,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get dialogs: %w", err)
+	}
+
+	dialogs, messages, users, chats, full := unpack(resp)
+	if len(dialogs) == 0 {
+		p.done = true
+		return nil, nil
+	}
+
+	userByID := indexUsers(users)
+	chatByID := indexChats(chats)
+	msgByKey := indexMessages(messages)
+
 	now := time.Now().Unix()
+	out := make([]Dialog, 0, len(dialogs))
+	for _, dc := range dialogs {
+		d, ok := dc.(*tg.Dialog)
+		if !ok { // skip folder pseudo-dialogs
+			continue
+		}
+		out = append(out, buildDialog(d, userByID, chatByID, msgByKey, p.selfID, now))
+	}
 
-	for {
-		resp, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
-			OffsetDate: offsetDate,
-			OffsetID:   offsetID,
-			OffsetPeer: offsetPeer,
-			Limit:      50,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("get dialogs: %w", err)
-		}
+	if full {
+		// Non-sliced response means the whole list fit in one batch.
+		p.done = true
+		return out, nil
+	}
 
-		dialogs, messages, users, chats, done := unpack(resp)
-		if len(dialogs) == 0 {
-			break
-		}
-
-		userByID := indexUsers(users)
-		chatByID := indexChats(chats)
-		msgByKey := indexMessages(messages)
-
-		for _, dc := range dialogs {
-			d, ok := dc.(*tg.Dialog)
-			if !ok { // skip folder pseudo-dialogs
-				continue
-			}
-			out = append(out, buildDialog(d, userByID, chatByID, msgByKey, selfID, now))
-		}
-
-		if done {
-			break
-		}
-		// Advance the offset to the oldest dialog in this page.
-		last := dialogs[len(dialogs)-1]
-		ld, ok := last.(*tg.Dialog)
-		if !ok {
-			break
-		}
-		offsetID = ld.TopMessage
-		offsetPeer = inputPeerFor(ld.Peer, userByID, chatByID)
-		if m, ok := msgByKey[msgKey(ld.Peer, ld.TopMessage)]; ok {
-			offsetDate = messageDate(m)
-		}
+	// Advance the offset to the oldest dialog in this batch.
+	last := dialogs[len(dialogs)-1]
+	ld, ok := last.(*tg.Dialog)
+	if !ok {
+		p.done = true
+		return out, nil
+	}
+	p.offsetID = ld.TopMessage
+	p.offsetPeer = inputPeerFor(ld.Peer, userByID, chatByID)
+	if m, ok := msgByKey[msgKey(ld.Peer, ld.TopMessage)]; ok {
+		p.offsetDate = messageDate(m)
 	}
 	return out, nil
+}
+
+// FetchAll drains a Pager and returns every dialog. Used by the headless
+// commands; the TUI uses the Pager directly for lazy loading.
+func FetchAll(ctx context.Context, api *tg.Client, self int64) ([]Dialog, error) {
+	p := NewPager(self)
+	var all []Dialog
+	for !p.Done() {
+		page, err := p.Next(ctx, api)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+	}
+	return all, nil
 }
 
 // unpack normalizes the three possible MessagesDialogs response shapes. The

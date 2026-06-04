@@ -40,6 +40,10 @@ type Model struct {
 	mode     mode
 	dryRun   bool
 
+	pager     *tgc.Pager // lazy dialog loader
+	loading   bool       // a page fetch is in flight
+	allLoaded bool       // pager exhausted
+
 	filter      tgc.Filter
 	filterStr   string
 	filterInput textinput.Model
@@ -56,8 +60,10 @@ type Model struct {
 	err           error
 }
 
-// Run starts the TUI program and blocks until the user quits.
-func Run(ctx context.Context, api *tg.Client, selfID int64, dialogs []tgc.Dialog, dryRun bool) error {
+// Run starts the TUI program and blocks until the user quits. Dialogs are loaded
+// lazily from the pager once the program is running, so the UI appears
+// immediately rather than after every page is fetched.
+func Run(ctx context.Context, api *tg.Client, selfID int64, dryRun bool) error {
 	ti := textinput.New()
 	ti.Placeholder = "name… or --type=group --muted --unread --service --empty"
 	ti.Prompt = "/ "
@@ -66,19 +72,22 @@ func Run(ctx context.Context, api *tg.Client, selfID int64, dialogs []tgc.Dialog
 		ctx:         ctx,
 		api:         api,
 		selfID:      selfID,
-		dialogs:     dialogs,
 		selected:    make(map[int64]bool),
 		mode:        modeList,
 		dryRun:      dryRun,
 		filterInput: ti,
+		pager:       tgc.NewPager(selfID),
 	}
-	m.recomputeView()
 
 	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx)).Run()
 	return err
 }
 
-func (m *Model) Init() tea.Cmd { return nil }
+// Init kicks off the first page load.
+func (m *Model) Init() tea.Cmd {
+	m.loading = true
+	return m.loadNextCmd()
+}
 
 // recomputeView rebuilds the filtered index list and clamps the cursor.
 func (m *Model) recomputeView() {
@@ -95,6 +104,35 @@ func (m *Model) recomputeView() {
 		m.cursor = 0
 	}
 	m.clampScroll()
+}
+
+// pageMsg delivers a lazily-fetched batch of dialogs into the event loop.
+type pageMsg struct {
+	dialogs []tgc.Dialog
+	done    bool
+	err     error
+}
+
+// loadNextCmd fetches the next page from the pager off the UI goroutine.
+func (m *Model) loadNextCmd() tea.Cmd {
+	pager, ctx, api := m.pager, m.ctx, m.api
+	return func() tea.Msg {
+		page, err := pager.Next(ctx, api)
+		return pageMsg{dialogs: page, done: pager.Done(), err: err}
+	}
+}
+
+// maybeLoadMore requests another page when the bottom of the loaded data is
+// visible (or reachable) and more remains. Returns nil when no load is needed.
+func (m *Model) maybeLoadMore() tea.Cmd {
+	if m.loading || m.allLoaded {
+		return nil
+	}
+	if len(m.view) == 0 || m.cursor+m.rows() >= len(m.view) {
+		m.loading = true
+		return m.loadNextCmd()
+	}
+	return nil
 }
 
 func (m *Model) filterRaw() string { return m.filterStr }
@@ -150,7 +188,23 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.clampScroll()
-		return m, nil
+		return m, m.maybeLoadMore()
+
+	case pageMsg:
+		m.loading = false
+		if msg.err != nil {
+			m.err = msg.err
+			m.status = "load error: " + msg.err.Error()
+			return m, nil
+		}
+		if len(msg.dialogs) > 0 {
+			m.dialogs = append(m.dialogs, msg.dialogs...)
+			m.recomputeView()
+		}
+		m.allLoaded = msg.done
+		// Keep loading while more is needed (e.g. the screen isn't full yet, or
+		// a narrow filter hasn't surfaced enough matches).
+		return m, m.maybeLoadMore()
 
 	case progressMsg:
 		if msg.finished {
@@ -267,7 +321,7 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "E":
 		m.exportSelected()
 	}
-	return m, nil
+	return m, m.maybeLoadMore()
 }
 
 func (m *Model) move(delta int) {

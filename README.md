@@ -213,9 +213,13 @@ In the **detail** panel: `D L M B C R` act on that one chat, `y` shows its ID,
 | CLI | [`spf13/cobra`](https://github.com/spf13/cobra) |
 | Session encryption | AES-256-GCM + [`go-keyring`](https://github.com/zalando/go-keyring) |
 
-Dialogs are fetched in **batches of 50** via `messages.getDialogs` with
-`offset` pagination — never loaded all at once. Bulk operations auto-pause and
-retry on `FLOOD_WAIT_X`.
+Dialogs are fetched **lazily** in **batches of 50** via `messages.getDialogs`
+with `offset` pagination. The TUI opens as soon as you connect and pulls more
+pages as you scroll (and while a narrow filter still needs matches), so startup
+is instant even with thousands of chats. The header shows `loaded: N+…` while
+fetching and `loaded: N (all)` once complete. Headless commands
+(`list`/`stats`/`export`/`clean`) drain all pages before producing output. Bulk
+operations auto-pause and retry on `FLOOD_WAIT_X`.
 
 ---
 

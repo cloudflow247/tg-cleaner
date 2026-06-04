@@ -25,5 +25,6 @@ func (m *Model) updateFilter(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.cursor = 0
 	m.top = 0
 	m.recomputeView()
-	return m, cmd
+	// A narrower filter may need more pages to surface enough matches.
+	return m, tea.Batch(cmd, m.maybeLoadMore())
 }
