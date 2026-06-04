@@ -9,8 +9,8 @@ import (
 
 // Green / dim-green pterm colors matching the theme tokens.
 var (
-	pGreen = pterm.NewRGB(0, 255, 65)  // #00FF41
-	pDim   = pterm.NewRGB(0, 163, 42)  // #00A32A
+	pGreen = pterm.NewRGB(0, 255, 65) // #00FF41
+	pDim   = pterm.NewRGB(0, 163, 42) // #00A32A
 )
 
 // PrintBanner renders the full-width XLAB.CODES wordmark in hacker green on

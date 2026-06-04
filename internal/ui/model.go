@@ -1,0 +1,307 @@
+// Package ui implements the full-screen Bubble Tea TUI for browsing, filtering,
+// selecting, and bulk-managing Telegram dialogs.
+package ui
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/gotd/td/tg"
+
+	"tg-cleaner/internal/actions"
+	tgc "tg-cleaner/internal/tg"
+)
+
+type mode int
+
+const (
+	modeList mode = iota
+	modeFilter
+	modeDetail
+	modeConfirm
+	modeRunning
+	modeSummary
+)
+
+// Model is the root Bubble Tea model.
+type Model struct {
+	ctx    context.Context
+	api    *tg.Client
+	selfID int64
+
+	dialogs  []tgc.Dialog
+	view     []int          // indices into dialogs matching the active filter
+	selected map[int64]bool // dialog ID -> selected
+	cursor   int            // index into view
+	top      int            // first visible row (index into view)
+	mode     mode
+	dryRun   bool
+
+	filter      tgc.Filter
+	filterStr   string
+	filterInput textinput.Model
+
+	pending actions.Action // action awaiting confirmation
+	result  *actions.Result
+
+	progDone, progTotal int
+	progName            string
+	progCh              chan progressMsg
+
+	width, height int
+	status        string
+	err           error
+}
+
+// Run starts the TUI program and blocks until the user quits.
+func Run(ctx context.Context, api *tg.Client, selfID int64, dialogs []tgc.Dialog, dryRun bool) error {
+	ti := textinput.New()
+	ti.Placeholder = "name… or --type=group --muted --unread --service --empty"
+	ti.Prompt = "/ "
+
+	m := &Model{
+		ctx:         ctx,
+		api:         api,
+		selfID:      selfID,
+		dialogs:     dialogs,
+		selected:    make(map[int64]bool),
+		mode:        modeList,
+		dryRun:      dryRun,
+		filterInput: ti,
+	}
+	m.recomputeView()
+
+	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx)).Run()
+	return err
+}
+
+func (m *Model) Init() tea.Cmd { return nil }
+
+// recomputeView rebuilds the filtered index list and clamps the cursor.
+func (m *Model) recomputeView() {
+	m.view = m.view[:0]
+	for i, d := range m.dialogs {
+		if m.filter.Matches(d) {
+			m.view = append(m.view, i)
+		}
+	}
+	if m.cursor >= len(m.view) {
+		m.cursor = len(m.view) - 1
+	}
+	if m.cursor < 0 {
+		m.cursor = 0
+	}
+	m.clampScroll()
+}
+
+func (m *Model) filterRaw() string { return m.filterStr }
+
+func (m *Model) rows() int {
+	r := m.height - 4 // header (2) + status (1) + margin (1)
+	if r < 1 {
+		return 1
+	}
+	return r
+}
+
+func (m *Model) clampScroll() {
+	if m.cursor < m.top {
+		m.top = m.cursor
+	}
+	if m.cursor >= m.top+m.rows() {
+		m.top = m.cursor - m.rows() + 1
+	}
+	if m.top < 0 {
+		m.top = 0
+	}
+}
+
+// currentDialog returns the dialog under the cursor, or false if the view is empty.
+func (m *Model) currentDialog() (tgc.Dialog, bool) {
+	if m.cursor < 0 || m.cursor >= len(m.view) {
+		return tgc.Dialog{}, false
+	}
+	return m.dialogs[m.view[m.cursor]], true
+}
+
+// actionTargets returns the dialogs a bulk action applies to: every selected
+// dialog, or the dialog under the cursor when nothing is selected.
+func (m *Model) actionTargets() []tgc.Dialog {
+	if len(m.selected) > 0 {
+		var ts []tgc.Dialog
+		for _, d := range m.dialogs {
+			if m.selected[d.ID] {
+				ts = append(ts, d)
+			}
+		}
+		return ts
+	}
+	if d, ok := m.currentDialog(); ok {
+		return []tgc.Dialog{d}
+	}
+	return nil
+}
+
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.clampScroll()
+		return m, nil
+
+	case progressMsg:
+		if msg.finished {
+			m.result = &msg.result
+			m.mode = modeSummary
+			return m, nil
+		}
+		m.progDone, m.progTotal, m.progName = msg.done, msg.total, msg.name
+		return m, waitForProgress(m.progCh)
+
+	case tea.KeyMsg:
+		switch m.mode {
+		case modeFilter:
+			return m.updateFilter(msg)
+		case modeConfirm:
+			return m.updateConfirm(msg)
+		case modeDetail:
+			return m.updateDetail(msg)
+		case modeRunning:
+			return m, nil // ignore input during a run
+		case modeSummary:
+			m.mode = modeList
+			m.result = nil
+			return m, nil
+		default:
+			return m.updateList(msg)
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) View() string {
+	if m.width == 0 {
+		return "loading…"
+	}
+	switch m.mode {
+	case modeFilter:
+		return m.listView() // filter bar drawn inside listView
+	case modeDetail:
+		return m.detailView()
+	case modeConfirm:
+		return m.confirmView()
+	case modeRunning:
+		return m.runningView()
+	case modeSummary:
+		return m.summaryView()
+	default:
+		return m.listView()
+	}
+}
+
+// --- list-mode key handling --------------------------------------------------
+
+func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "q", "ctrl+c":
+		return m, tea.Quit
+	case "up", "k":
+		m.move(-1)
+	case "down", "j":
+		m.move(1)
+	case "pgup":
+		m.move(-m.rows())
+	case "pgdown":
+		m.move(m.rows())
+	case "home", "g":
+		m.cursor = 0
+		m.clampScroll()
+	case "end", "G":
+		m.cursor = len(m.view) - 1
+		m.clampScroll()
+	case " ":
+		if d, ok := m.currentDialog(); ok {
+			if m.selected[d.ID] {
+				delete(m.selected, d.ID)
+			} else {
+				m.selected[d.ID] = true
+			}
+		}
+	case "a":
+		for _, i := range m.view {
+			m.selected[m.dialogs[i].ID] = true
+		}
+		m.status = fmt.Sprintf("selected %d filtered", len(m.view))
+	case "A", "ctrl+a":
+		for _, d := range m.dialogs {
+			m.selected[d.ID] = true
+		}
+		m.status = fmt.Sprintf("selected all %d loaded", len(m.dialogs))
+	case "esc":
+		m.selected = make(map[int64]bool)
+		m.status = "selection cleared"
+	case "/":
+		m.mode = modeFilter
+		m.filterInput.SetValue(m.filterRaw())
+		m.filterInput.Focus()
+		return m, textinput.Blink
+	case "enter":
+		if _, ok := m.currentDialog(); ok {
+			m.mode = modeDetail
+		}
+	case "D":
+		return m.confirmAction(actions.Delete())
+	case "L":
+		return m.confirmAction(actions.Leave())
+	case "M":
+		return m.confirmAction(actions.Mute())
+	case "B":
+		return m.confirmAction(actions.Block())
+	case "C":
+		return m.confirmAction(actions.Clear())
+	case "R":
+		return m.confirmAction(actions.Report())
+	case "E":
+		m.exportSelected()
+	}
+	return m, nil
+}
+
+func (m *Model) move(delta int) {
+	m.cursor += delta
+	if m.cursor < 0 {
+		m.cursor = 0
+	}
+	if m.cursor >= len(m.view) {
+		m.cursor = len(m.view) - 1
+	}
+	m.clampScroll()
+}
+
+func (m *Model) confirmAction(a actions.Action) (tea.Model, tea.Cmd) {
+	if len(m.actionTargets()) == 0 {
+		m.status = "nothing to act on"
+		return m, nil
+	}
+	m.pending = a
+	m.mode = modeConfirm
+	return m, nil
+}
+
+func (m *Model) exportSelected() {
+	targets := m.actionTargets()
+	out, err := actions.ExportDialogs(targets, "json")
+	if err != nil {
+		m.status = "export failed: " + err.Error()
+		return
+	}
+	path := "tg-cleaner-export.json"
+	if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
+		m.status = "export failed: " + err.Error()
+		return
+	}
+	m.status = fmt.Sprintf("exported %d dialogs → %s", len(targets), path)
+}
