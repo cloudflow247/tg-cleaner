@@ -357,15 +357,17 @@ func (m *Model) applyResult(r actions.Result) {
 	}
 	removesDialog := m.pending.Verb == "delete" || m.pending.Verb == "leave"
 	removed := make(map[int64]bool)
-	for _, o := range r.Outcomes {
-		if o.Status != "ok" {
-			continue
-		}
-		delete(m.selected, o.Dialog.ID)
-		if removesDialog {
-			removed[o.Dialog.ID] = true
+	if removesDialog {
+		for _, o := range r.Outcomes {
+			if o.Status == "ok" {
+				removed[o.Dialog.ID] = true
+			}
 		}
 	}
+
+	// Clear the whole selection after every run.
+	m.selected = make(map[int64]bool)
+
 	if len(removed) == 0 {
 		return
 	}

@@ -26,21 +26,20 @@ func ids(ds []tgc.Dialog) []int64 {
 	return out
 }
 
-func TestApplyResultRemovesDeletedAndPrunesSelection(t *testing.T) {
+func TestApplyResultRemovesDeletedAndClearsSelection(t *testing.T) {
 	m := newModel(actions.Delete(), false)
 	m.applyResult(actions.Result{Outcomes: []actions.Outcome{
 		{Dialog: tgc.Dialog{ID: 1}, Status: "ok"},
 		{Dialog: tgc.Dialog{ID: 2}, Status: "failed"},
 	}})
 
+	// Succeeded delete (1) is pruned; failed (2) stays in the list.
 	if got := ids(m.dialogs); len(got) != 2 || got[0] != 2 || got[1] != 3 {
 		t.Fatalf("dialogs = %v, want [2 3]", got)
 	}
-	if m.selected[1] {
-		t.Error("succeeded dialog 1 should be removed from selection")
-	}
-	if !m.selected[2] {
-		t.Error("failed dialog 2 should remain selected for retry")
+	// The whole selection is cleared after every run.
+	if len(m.selected) != 0 {
+		t.Errorf("selection should be empty after a run, got %v", m.selected)
 	}
 }
 
