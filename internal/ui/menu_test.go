@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,12 +10,36 @@ import (
 	tgc "tg-cleaner/internal/tg"
 )
 
+var errTestLoad = errors.New("boom")
+
 func key(s string) tea.KeyMsg {
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }
 
 func keyType() tea.KeyMsg {
 	return tea.KeyMsg{Type: tea.KeyEsc}
+}
+
+func TestLoadingAllEscCancelsToMenu(t *testing.T) {
+	m := &Model{mode: modeLoadingAll, pendingIntent: intentStats}
+	m.updateLoadingAll(keyType())
+	if m.mode != modeMenu {
+		t.Fatalf("mode = %v, want modeMenu after esc", m.mode)
+	}
+	if m.pendingIntent != intentNone {
+		t.Fatalf("pendingIntent = %v, want intentNone after cancel", m.pendingIntent)
+	}
+}
+
+func TestLoadErrorWhileDrainingReturnsToMenu(t *testing.T) {
+	m := &Model{mode: modeLoadingAll, pendingIntent: intentStats}
+	m.Update(pageMsg{err: errTestLoad})
+	if m.mode != modeMenu {
+		t.Fatalf("mode = %v, want modeMenu after a drain load error", m.mode)
+	}
+	if !strings.Contains(m.status, "load error") {
+		t.Fatalf("status = %q, want a load-error message", m.status)
+	}
 }
 
 func TestMenuNavigationClamps(t *testing.T) {

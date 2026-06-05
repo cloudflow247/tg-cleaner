@@ -221,6 +221,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 			m.status = "load error: " + msg.err.Error()
+			// Don't strand the user on the drain screen — surface the error on
+			// the menu, where the status line is visible and input works again.
+			if m.mode == modeLoadingAll {
+				m.pendingIntent = intentNone
+				m.mode = modeMenu
+			}
 			return m, nil
 		}
 		if len(msg.dialogs) > 0 {
@@ -261,7 +267,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case modeRunning:
 			return m, nil // ignore input during a run
 		case modeLoadingAll:
-			return m, nil // ignore input while draining pages
+			return m.updateLoadingAll(msg)
 		case modeStats:
 			return m.updateStats(msg)
 		case modeSettings:

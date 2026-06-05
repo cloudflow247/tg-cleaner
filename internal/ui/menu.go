@@ -147,6 +147,20 @@ func (m *Model) menuView() string {
 	return b.String()
 }
 
+// updateLoadingAll keeps the drain screen interruptible: pages keep arriving via
+// pageMsg, but the user can still abort instead of being stranded.
+func (m *Model) updateLoadingAll(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "q", "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.pendingIntent = intentNone
+		m.mode = modeMenu
+		m.status = "cancelled"
+	}
+	return m, nil
+}
+
 func (m *Model) loadingAllView() string {
-	return theme.Dim.Render(fmt.Sprintf("\n  loading all dialogs… (%d so far)", len(m.dialogs)))
+	return theme.Dim.Render(fmt.Sprintf("\n  loading all dialogs… (%d so far) · esc cancel · q quit", len(m.dialogs)))
 }
