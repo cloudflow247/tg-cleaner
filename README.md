@@ -210,14 +210,28 @@ again until you run `tg-cleaner logout`.
 tg-cleaner list                          # everything
 tg-cleaner list --type=group             # groups only
 tg-cleaner list --filter="--muted joined Telegram"
+tg-cleaner list --json | jq .            # machine-readable
 ```
-Output columns: `TYPE  ID  NAME  LAST-MESSAGE-PREVIEW` (tab-separated).
+On a terminal `list` prints a colored, accent-styled table (`TYPE  ID  NAME  UNRD
+PREVIEW`); when piped it falls back to plain tab-separated rows with no ANSI, so
+it stays grep/cut-friendly.
+
+| Flag | Description |
+|---|---|
+| `--type` | `dm` \| `group` \| `channel` \| `bot` |
+| `--filter` | Filter expression (see **Filtering**) |
+| `--deleted` | Shortcut for `--filter="--deleted"` (deleted-account DMs only) |
+| `--plain` | Force plain tab-separated output even on a terminal |
+| `--json` | Emit a JSON array |
 
 ### `stats`
 
 ```bash
 tg-cleaner stats
+tg-cleaner stats --json          # JSON object of counts
 ```
+On a terminal `stats` renders a bordered panel with accent-colored type chips;
+`--plain` forces aligned `key : value` lines and `--json` emits a counts object.
 
 ### `export`
 
@@ -245,10 +259,12 @@ tg-cleaner clean --filter="joined Telegram" --action=delete --dry-run
 | `--filter` | Filter expression (see **Filtering**) |
 | `--deleted` | Shortcut for `--filter="--deleted"` (deleted-account DMs only) |
 | `--action` | `delete` \| `leave` \| `mute` \| `block` \| `clear` \| `report` (default `delete`) |
-| `--dry-run` | Preview only |
+| `--dry-run` | Preview only (shows a prominent `DRY-RUN` badge) |
 | `--yes` / `-y` | Skip the confirmation prompt |
+| `--plain` | Force plain summary output even on a terminal |
 
-After running, a summary table prints: `Action | Chat Name | Type | Status`.
+After running, a summary table prints: `Action | Chat Name | Type | Status` —
+colored on a terminal, tab-separated when piped.
 
 ### `block`
 
@@ -293,9 +309,12 @@ Example: `--type=group --muted standup`
 | `a` | Select all currently filtered |
 | `A` / `Ctrl+A` | Select all loaded dialogs |
 | `s` | Cycle sort: default → name → unread → type → muted |
+| `S` | Toggle sort direction (asc/desc); the active column header shows a `▲`/`▼` arrow |
 | `o` | Toggle selected-only view (show just the chats you've selected) |
 | `Esc` | Cancel range / deselect all / exit selected-only / return to the menu hub (in that order) |
-| `/` | Open filter bar (live) |
+| `/` | Open filter bar (live — shows a running match/total count while you type) |
+| `:` / `Ctrl+K` | Open the fuzzy command palette (actions, sorts, filter presets) |
+| `F1`–`F5` | Filter presets: unread, muted, groups, channels, deleted |
 | `Enter` | Open chat detail panel |
 | `?` | Toggle the keybinding help overlay |
 | `D` | **Delete** selected |
