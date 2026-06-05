@@ -68,15 +68,21 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	})
 }
 
-// buildFilterString combines the --type and --filter flags into a single
-// filter expression understood by tgc.ParseFilter.
-func buildFilterString(typeFlag, filterFlag string) string {
+// buildFilterString combines the --type and --filter flags (plus any extra
+// tokens such as --deleted) into a single filter expression understood by
+// tgc.ParseFilter. Empty parts are skipped.
+func buildFilterString(typeFlag, filterFlag string, extra ...string) string {
 	var parts []string
 	if typeFlag != "" {
 		parts = append(parts, "--type="+typeFlag)
 	}
 	if filterFlag != "" {
 		parts = append(parts, filterFlag)
+	}
+	for _, e := range extra {
+		if e != "" {
+			parts = append(parts, e)
+		}
 	}
 	return strings.Join(parts, " ")
 }

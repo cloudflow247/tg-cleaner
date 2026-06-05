@@ -15,9 +15,10 @@ import (
 )
 
 var (
-	cleanType   string
-	cleanFilter string
-	cleanAction string
+	cleanType    string
+	cleanFilter  string
+	cleanAction  string
+	cleanDeleted bool
 )
 
 var cleanCmd = &cobra.Command{
@@ -34,7 +35,11 @@ var cleanCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		filter := tgc.ParseFilter(buildFilterString(cleanType, cleanFilter))
+		deleted := ""
+		if cleanDeleted {
+			deleted = "--deleted"
+		}
+		filter := tgc.ParseFilter(buildFilterString(cleanType, cleanFilter, deleted))
 
 		return tgc.WithClient(ctx, true, func(ctx context.Context, api *tg.Client) error {
 			selfID, err := tgc.Self(ctx, api)
@@ -74,7 +79,7 @@ var cleanCmd = &cobra.Command{
 					fmt.Fprintln(os.Stderr, actions.StyleOutcome(o, actions.FormatOutcome(act, o, done, total)))
 				})
 
-			printSummary(act, result)
+			printSummary(act, result, flagDryRun)
 			return nil
 		})
 	},
@@ -110,7 +115,7 @@ func confirm(prompt string) bool {
 	return ans == "y" || ans == "yes"
 }
 
-func printSummary(act actions.Action, r actions.Result) {
+func printSummary(act actions.Action, r actions.Result, dryRun bool) {
 	fmt.Printf("\n%-8s | %-30s | %-8s | %s\n", "Action", "Chat Name", "Type", "Status")
 	fmt.Println(strings.Repeat("-", 70))
 	for _, o := range r.Outcomes {
@@ -120,7 +125,17 @@ func printSummary(act actions.Action, r actions.Result) {
 		}
 		fmt.Printf("%-8s | %-30s | %-8s | %s\n", act.Verb, truncate(o.Dialog.Name, 30), o.Dialog.Type, status)
 	}
-	fmt.Printf("\nSucceeded: %d   Failed: %d   Skipped: %d\n", r.OK, r.Failed, r.Skipped)
+	fmt.Printf("\n%s\n", bulkSummaryLine(act, r, dryRun))
+}
+
+// bulkSummaryLine renders the final tally. In dry-run it must NOT read as a
+// completed run: nothing was sent to Telegram, so "Succeeded" would be a lie.
+func bulkSummaryLine(act actions.Action, r actions.Result, dryRun bool) string {
+	if dryRun {
+		return fmt.Sprintf("Would %s: %d   Failed: %d   Skipped: %d   (DRY-RUN — nothing was changed)",
+			act.Verb, r.OK, r.Failed, r.Skipped)
+	}
+	return fmt.Sprintf("Succeeded: %d   Failed: %d   Skipped: %d", r.OK, r.Failed, r.Skipped)
 }
 
 func truncate(s string, max int) string {
@@ -138,5 +153,6 @@ func init() {
 	cleanCmd.Flags().StringVar(&cleanType, "type", "", "filter by type: dm|group|channel|bot")
 	cleanCmd.Flags().StringVar(&cleanFilter, "filter", "", "filter expression")
 	cleanCmd.Flags().StringVar(&cleanAction, "action", "delete", "action: delete|leave|mute|block|clear|report")
+	cleanCmd.Flags().BoolVar(&cleanDeleted, "deleted", false, "only deleted-account DMs (shortcut for --filter=\"--deleted\")")
 	rootCmd.AddCommand(cleanCmd)
 }

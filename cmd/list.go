@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	listType   string
-	listFilter string
+	listType    string
+	listFilter  string
+	listDeleted bool
 )
 
 var listCmd = &cobra.Command{
@@ -21,7 +22,11 @@ var listCmd = &cobra.Command{
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		dialogs, err := loadDialogs(ctx, buildFilterString(listType, listFilter))
+		deleted := ""
+		if listDeleted {
+			deleted = "--deleted"
+		}
+		dialogs, err := loadDialogs(ctx, buildFilterString(listType, listFilter, deleted))
 		if err != nil {
 			return err
 		}
@@ -39,5 +44,6 @@ var listCmd = &cobra.Command{
 func init() {
 	listCmd.Flags().StringVar(&listType, "type", "", "filter by type: dm|group|channel|bot")
 	listCmd.Flags().StringVar(&listFilter, "filter", "", "filter expression (e.g. \"--muted joined Telegram\")")
+	listCmd.Flags().BoolVar(&listDeleted, "deleted", false, "only deleted-account DMs")
 	rootCmd.AddCommand(listCmd)
 }
