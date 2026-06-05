@@ -143,26 +143,6 @@ func (m *Model) menuContent() string {
 	return b.String()
 }
 
-func (m *Model) menuView() string {
-	var b strings.Builder
-	b.WriteString(theme.Banner.Render(theme.BannerArt))
-	b.WriteString("\n\n")
-	for i, it := range menuEntries() {
-		if i == m.menuCursor {
-			fmt.Fprintf(&b, "%s%s\n", theme.Highlight.Render(" ▸ "), theme.Highlight.Render(it.label))
-		} else {
-			fmt.Fprintf(&b, "   %s\n", theme.Dim.Render(it.label))
-		}
-	}
-	b.WriteString("\n")
-	hint := "↑↓ move · enter select · q quit"
-	if m.status != "" {
-		hint = m.status + "  ·  " + hint
-	}
-	b.WriteString(theme.StatusBar.Render(hint))
-	return b.String()
-}
-
 // updateLoadingAll keeps the drain screen interruptible: pages keep arriving via
 // pageMsg, but the user can still abort instead of being stranded.
 func (m *Model) updateLoadingAll(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

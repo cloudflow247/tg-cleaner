@@ -326,31 +326,32 @@ func (m *Model) View() string {
 	if m.width == 0 {
 		return "loading…"
 	}
-	if m.mode == modeMenu {
-		return m.menuView()
-	}
-	var body string
+	var content, footer string
 	switch m.mode {
-	case modeFilter:
-		body = m.listContent()
+	case modeMenu:
+		content, footer = m.menuContent(), m.menuFooter()
+	case modeHelp:
+		content, footer = m.helpContent(), m.helpFooter()
+	case modeFilter, modeList:
+		content, footer = m.listContent(), m.footerView()
 	case modeDetail:
-		body = m.detailContent()
+		content, footer = m.detailContent(), m.footerView()
 	case modeConfirm:
-		body = m.confirmView()
+		content, footer = m.confirmView(), m.simpleFooter("y confirm · n cancel")
 	case modeRunning:
-		body = m.runningView()
+		content, footer = m.runningView(), m.simpleFooter("running… please wait")
 	case modeSummary:
-		body = m.summaryView()
+		content, footer = m.summaryView(), m.simpleFooter("press any key to return")
 	case modeLoadingAll:
-		body = m.loadingAllView()
+		content, footer = m.loadingAllView(), m.simpleFooter("esc cancel · q quit")
 	case modeStats:
-		body = m.statsView()
+		content, footer = m.statsView(), m.simpleFooter("esc back · q quit")
 	case modeSettings:
-		body = m.settingsView()
+		content, footer = m.settingsView(), m.simpleFooter("d dry-run · r revoke · esc back")
 	default:
-		body = m.listContent()
+		content, footer = m.listContent(), m.footerView()
 	}
-	return m.brandBar() + "\n" + body
+	return frame(m.brandBar(), content, footer, m.height)
 }
 
 // --- list-mode key handling --------------------------------------------------
