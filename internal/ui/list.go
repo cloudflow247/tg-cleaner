@@ -43,9 +43,11 @@ func (m *Model) leftPane(width, height int) string {
 	if inner < 1 {
 		inner = 1
 	}
+	lay := solveColumns(inner)
 	title := m.listTitle(inner)
-	body := m.rowsBlock(inner, height-3) // border(2) + title(1)
-	return theme.Pane.Width(inner).Height(height - 2).Render(title + "\n" + body)
+	header := m.columnHeader(lay)
+	body := m.rowsBlock(inner, lay, height-4) // border(2) + title(1) + header(1)
+	return theme.Pane.Width(inner).Height(height - 2).Render(title + "\n" + header + "\n" + body)
 }
 
 // rightPane renders the bordered live detail of the highlighted chat.
@@ -64,30 +66,60 @@ func (m *Model) rightPane(width, height int) string {
 	return theme.Pane.Width(inner).Height(height - 2).Render(title + "\n" + body)
 }
 
-// listTitle renders the left pane's title row: sort + selected-only + position.
+// listTitle renders the left pane's title row: selected-only + live position.
 func (m *Model) listTitle(width int) string {
-	left := " Dialogs · sort:" + m.sort.String()
+	left := " Dialogs"
 	if m.showSelectedOnly {
 		left += " · [selected]"
 	}
 	right := ""
 	if len(m.view) > 0 {
-		right = fmt.Sprintf("%d/%d ", m.cursor+1, len(m.view))
+		right = fmt.Sprintf("%d/%d · sel %d ", m.cursor+1, len(m.view), len(m.selected))
 	}
 	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {
 		gap = 1
 	}
-	return theme.PaneTitle.Width(width).Render(
-		truncate(left+strings.Repeat(" ", gap)+right, width))
+	return theme.PaneTitle.Width(width).Render(truncate(left+strings.Repeat(" ", gap)+right, width))
+}
+
+// columnHeader renders the TYPE/NAME/UNRD/SEL header row with a ▲▼ arrow on the
+// active sort column, sized to exactly l.total() columns.
+func (m *Model) columnHeader(l colLayout) string {
+	parts := []string{
+		strings.Repeat(" ", l.cursor),
+		fit("TYPE", l.typ),
+		headerCell("NAME", sortIndicator(sortName, m.sort, m.sortDesc), l.name),
+	}
+	if l.showUnread {
+		parts = append(parts, headerCell("UNRD", sortIndicator(sortUnread, m.sort, m.sortDesc), l.unread))
+	}
+	if l.showSel {
+		parts = append(parts, fit("SEL", l.sel))
+	}
+	line := strings.Join(parts, " ")
+	return theme.ColHeader.Width(l.total()).Render(truncate(line, l.total()))
+}
+
+// headerCell fits a column label plus its sort arrow into exactly w columns. When
+// "label arrow" would overflow (e.g. UNRD has only 1 spare cell), the leading
+// space of the arrow is dropped so the arrow itself stays visible.
+func headerCell(label, arrow string, w int) string {
+	if arrow == "" {
+		return fit(label, w)
+	}
+	if lipgloss.Width(label+arrow) > w {
+		arrow = strings.TrimPrefix(arrow, " ")
+	}
+	return fit(label+arrow, w)
 }
 
 // rowsBlock renders exactly n row lines (padded if fewer) with a scrollbar gutter.
-func (m *Model) rowsBlock(width, n int) string {
+func (m *Model) rowsBlock(width int, lay colLayout, n int) string {
 	if n < 1 {
 		n = 1
 	}
-	rowW := width - 1 // reserve the last column for the scrollbar
+	rowW := width - 1 // reserve last column for the scrollbar
 	if rowW < 1 {
 		rowW = 1
 	}
@@ -104,7 +136,7 @@ func (m *Model) rowsBlock(width, n int) string {
 			end = len(m.view)
 		}
 		for vi := m.top; vi < end; vi++ {
-			lines = append(lines, m.rowLine(vi, rowW))
+			lines = append(lines, m.rowLine(vi, solveColumns(rowW)))
 		}
 	}
 	for len(lines) < n {
@@ -120,44 +152,48 @@ func (m *Model) rowsBlock(width, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-func (m *Model) rowLine(vi, width int) string {
+func (m *Model) rowLine(vi int, l colLayout) string {
 	d := m.dialogs[m.view[vi]]
+	selected := m.selected[d.ID]
+	isCursor := vi == m.cursor
 
 	cursor := "  "
-	if vi == m.cursor {
+	if isCursor {
 		cursor = "▌ "
 	}
-	check := "[ ]"
-	if m.selected[d.ID] {
-		check = "[x]"
-	}
 
-	badges := ""
-	if d.Unread > 0 {
-		badges += fmt.Sprintf(" (%d)", d.Unread)
-	}
+	typ := theme.TypeStyle(d.Type.Short()).Render(fit(d.Type.Short(), l.typ))
+
+	name := d.Name
 	if d.Muted {
-		badges += " 🔇"
+		name = "🔇 " + name
 	}
+	nameCell := fit(name, l.name)
 
-	fixed := lipgloss.Width(cursor + check + " " + d.Type.Icon() + "  " + badges)
-	avail := width - fixed - 2
-	if avail < 10 {
-		avail = 10
+	cells := []string{cursor, typ, nameCell}
+	if l.showUnread {
+		u := "·"
+		if d.Unread > 0 {
+			u = fmt.Sprintf("%d", d.Unread)
+		}
+		cells = append(cells, theme.UnreadStyle(d.Unread).Render(fitRight(u, l.unread)))
 	}
-	name := truncate(d.Name, avail/2)
-	preview := truncate(oneLine(d.LastMessage), avail-lipgloss.Width(name)-3)
-
-	text := fmt.Sprintf("%s %s  %s %s — %s%s",
-		cursor, check, d.Type.Icon(), name, preview, badges)
+	if l.showSel {
+		mark := "   "
+		if selected {
+			mark = " ✓ "
+		}
+		cells = append(cells, fit(mark, l.sel))
+	}
+	text := strings.Join(cells, " ")
 
 	switch {
-	case m.selected[d.ID]:
-		return theme.RowSelected.Width(width).Render(text)
-	case vi == m.cursor:
-		return theme.RowCursor.Width(width).Render(text)
+	case selected:
+		return theme.RowSelected.Width(l.total()).Render(truncate(text, l.total()))
+	case isCursor:
+		return theme.RowCursor.Width(l.total()).Render(text)
 	default:
-		return theme.Row.Width(width).Render(text)
+		return theme.Row.Width(l.total()).Render(text)
 	}
 }
 
@@ -180,4 +216,28 @@ func truncate(s string, max int) string {
 func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	return strings.ReplaceAll(s, "\r", " ")
+}
+
+// fit truncates or right-pads s to exactly w columns.
+func fit(s string, w int) string {
+	if w < 1 {
+		w = 1
+	}
+	s = truncate(s, w)
+	for lipgloss.Width(s) < w {
+		s += " "
+	}
+	return s
+}
+
+// fitRight truncates or left-pads s to exactly w columns (right-aligned).
+func fitRight(s string, w int) string {
+	if w < 1 {
+		w = 1
+	}
+	s = truncate(s, w)
+	for lipgloss.Width(s) < w {
+		s = " " + s
+	}
+	return s
 }

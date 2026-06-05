@@ -37,24 +37,39 @@ func (s sortMode) next() sortMode { return (s + 1) % 5 }
 // sortView stably reorders m.view (indices into m.dialogs) by the active mode.
 func (m *Model) sortView() {
 	d := m.dialogs
+	less := func(a, b int) bool { return false }
 	switch m.sort {
 	case sortName:
-		sort.SliceStable(m.view, func(a, b int) bool {
+		less = func(a, b int) bool {
 			return strings.ToLower(d[m.view[a]].Name) < strings.ToLower(d[m.view[b]].Name)
-		})
+		}
 	case sortUnread:
-		sort.SliceStable(m.view, func(a, b int) bool {
-			return d[m.view[a]].Unread > d[m.view[b]].Unread
-		})
+		less = func(a, b int) bool { return d[m.view[a]].Unread > d[m.view[b]].Unread }
 	case sortType:
-		sort.SliceStable(m.view, func(a, b int) bool {
-			return d[m.view[a]].Type < d[m.view[b]].Type
-		})
+		less = func(a, b int) bool { return d[m.view[a]].Type < d[m.view[b]].Type }
 	case sortMuted:
-		sort.SliceStable(m.view, func(a, b int) bool {
-			return d[m.view[a]].Muted && !d[m.view[b]].Muted
-		})
+		less = func(a, b int) bool { return d[m.view[a]].Muted && !d[m.view[b]].Muted }
+	default:
+		return // sortDefault: keep pager order, ignore direction
 	}
+	sort.SliceStable(m.view, func(a, b int) bool {
+		if m.sortDesc {
+			return less(b, a)
+		}
+		return less(a, b)
+	})
+}
+
+// sortIndicator returns the ▲/▼ arrow for a column header: ▲ ascending, ▼
+// descending, empty when the column is not the active sort key.
+func sortIndicator(col, active sortMode, desc bool) string {
+	if col != active {
+		return ""
+	}
+	if desc {
+		return " ▼"
+	}
+	return " ▲"
 }
 
 // invertSelection toggles the selected state of every dialog in the current view.

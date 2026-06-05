@@ -33,7 +33,7 @@ func (m *Model) footerView() string {
 		}
 		return footerLines(a, "ex: --type=group --muted --unread --service --empty", m.width)
 	default:
-		b := "D L M B C R act · E export · s sort · o sel-only · i invert · ? keys · q quit"
+		b := "D L M B C R act · : palette · / filter · s/S sort · F1-5 presets · ? keys · q quit"
 		return footerLines(m.listFooterA(), b, m.width)
 	}
 }

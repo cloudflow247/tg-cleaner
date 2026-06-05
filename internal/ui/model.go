@@ -30,6 +30,7 @@ const (
 	modeStats
 	modeSettings
 	modeHelp
+	modePalette
 )
 
 // Model is the root Bubble Tea model.
@@ -60,11 +61,15 @@ type Model struct {
 	filterInput textinput.Model
 
 	sort             sortMode
+	sortDesc         bool
 	showSelectedOnly bool
 	rangeActive      bool
 	rangeAnchor      int
 	rangeSnapshot    map[int64]bool
 	helpReturn       mode
+
+	paletteInput  textinput.Model
+	paletteCursor int
 
 	pending        actions.Action // action awaiting confirmation
 	pendingTargets []tgc.Dialog   // snapshot of dialogs the pending action will hit
@@ -182,7 +187,7 @@ const filterBarHeight = 2
 // mode). clampScroll, maybeLoadMore, paging and rowsBlock all derive from this
 // single value so the cursor can never scroll outside the rendered window.
 func (m *Model) rows() int {
-	r := m.contentHeight() - 3
+	r := m.contentHeight() - 4
 	if m.mode == modeFilter {
 		r -= filterBarHeight
 	}
@@ -310,6 +315,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateSettings(msg)
 		case modeHelp:
 			return m.updateHelp(msg)
+		case modePalette:
+			return m.updatePalette(msg)
 		case modeSummary:
 			m.mode = m.returnMode
 			m.result = nil
@@ -342,6 +349,8 @@ func (m *Model) View() string {
 		content, footer = m.menuContent(), m.menuFooter()
 	case modeHelp:
 		content, footer = m.helpContent(), m.helpFooter()
+	case modePalette:
+		content, footer = m.paletteContent(), m.simpleFooter("↑↓ move · enter run · esc cancel")
 	case modeFilter, modeList:
 		content, footer = m.listContent(), m.footerView()
 	case modeDetail:
@@ -434,8 +443,18 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "s":
 		m.commitRange() // anchor is a view index; reordering would dangle it
 		m.sort = m.sort.next()
+		m.sortDesc = false
 		m.recomputeView()
 		m.status = "sort: " + m.sort.String()
+	case "S":
+		m.commitRange()
+		m.sortDesc = !m.sortDesc
+		m.recomputeView()
+		dir := "asc"
+		if m.sortDesc {
+			dir = "desc"
+		}
+		m.status = "sort: " + m.sort.String() + " " + dir
 	case "o":
 		m.commitRange() // anchor is a view index; refiltering would dangle it
 		m.showSelectedOnly = !m.showSelectedOnly
@@ -462,6 +481,8 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterInput.SetValue(m.filterRaw())
 		m.filterInput.Focus()
 		return m, textinput.Blink
+	case ":", "ctrl+k":
+		return m, m.openPalette()
 	case "enter":
 		if _, ok := m.currentDialog(); ok {
 			m.mode = modeDetail
@@ -480,6 +501,16 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.confirmAction(actions.Report())
 	case "E":
 		m.exportSelected()
+	case "f1":
+		m.applyPreset("unread")
+	case "f2":
+		m.applyPreset("muted")
+	case "f3":
+		m.applyPreset("groups")
+	case "f4":
+		m.applyPreset("channels")
+	case "f5":
+		m.applyPreset("deleted")
 	}
 	return m, m.maybeLoadMore()
 }

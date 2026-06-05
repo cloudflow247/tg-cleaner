@@ -74,3 +74,15 @@ func TestApplyRangeSelectsSpan(t *testing.T) {
 		t.Fatalf("range 0..2 should select all three: %v", m.selected)
 	}
 }
+
+func TestSortIndicator(t *testing.T) {
+	if got := sortIndicator(sortUnread, sortUnread, false); got != " ▲" {
+		t.Errorf("ascending active = %q, want ' ▲'", got)
+	}
+	if got := sortIndicator(sortUnread, sortUnread, true); got != " ▼" {
+		t.Errorf("descending active = %q, want ' ▼'", got)
+	}
+	if got := sortIndicator(sortName, sortUnread, false); got != "" {
+		t.Errorf("inactive column = %q, want ''", got)
+	}
+}

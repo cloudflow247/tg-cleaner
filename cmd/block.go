@@ -10,6 +10,8 @@ import (
 	"github.com/spf13/cobra"
 
 	tgc "tg-cleaner/internal/tg"
+	"tg-cleaner/internal/render"
+	"tg-cleaner/internal/theme"
 )
 
 var blockUser string
@@ -43,14 +45,23 @@ var blockCmd = &cobra.Command{
 			if peer == nil {
 				return fmt.Errorf("@%s is not a user", uname)
 			}
+			r := render.Detect(false)
 			if flagDryRun {
-				fmt.Printf("[DRY-RUN] would block @%s\n", uname)
+				line := fmt.Sprintf("~ would block @%s", uname)
+				if r.ColorEnabled() {
+					line = theme.Dim.Render(line)
+				}
+				fmt.Println(line)
 				return nil
 			}
 			if _, err := api.ContactsBlock(ctx, &tg.ContactsBlockRequest{ID: peer}); err != nil {
 				return err
 			}
-			fmt.Printf("✓ Blocked @%s\n", uname)
+			line := fmt.Sprintf("✓ Blocked @%s", uname)
+			if r.ColorEnabled() {
+				line = theme.Highlight.Render(line)
+			}
+			fmt.Println(line)
 			return nil
 		})
 	},
