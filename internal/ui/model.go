@@ -334,7 +334,7 @@ func (m *Model) View() string {
 	case modeFilter:
 		body = m.listView()
 	case modeDetail:
-		body = m.detailView()
+		body = m.detailContent()
 	case modeConfirm:
 		body = m.confirmView()
 	case modeRunning:
