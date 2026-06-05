@@ -10,7 +10,7 @@ import (
 
 // Clear wipes the message history of a dialog while keeping the dialog itself.
 func Clear() Action {
-	return Action{Name: "Clear History", Verb: "clear", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
+	return Action{Name: "Clear History", Verb: "clear", Past: "cleared", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
 		if ch, ok := asInputChannel(d); ok {
 			_, err := api.ChannelsDeleteHistory(ctx, &tg.ChannelsDeleteHistoryRequest{
 				Channel: ch,

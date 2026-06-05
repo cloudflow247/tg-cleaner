@@ -36,6 +36,7 @@ type Options struct {
 type Action struct {
 	Name string // human label, e.g. "Delete"
 	Verb string // lowercase verb for status strings, e.g. "delete"
+	Past string // past-tense label for completed-action logs, e.g. "deleted"
 	Run  func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error
 }
 

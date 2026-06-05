@@ -12,7 +12,7 @@ import (
 // means leaving it; for basic groups it means removing yourself; for DMs and
 // bots it deletes the message history (which clears the dialog).
 func Delete() Action {
-	return Action{Name: "Delete", Verb: "delete", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
+	return Action{Name: "Delete", Verb: "delete", Past: "deleted", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
 		if ch, ok := asInputChannel(d); ok {
 			_, err := api.ChannelsLeaveChannel(ctx, ch)
 			return err

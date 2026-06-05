@@ -11,7 +11,7 @@ import (
 // Block blocks a user or bot, optionally deleting the chat afterward. Groups
 // and channels are skipped.
 func Block() Action {
-	return Action{Name: "Block", Verb: "block", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
+	return Action{Name: "Block", Verb: "block", Past: "blocked", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
 		if d.Type != tgc.DM && d.Type != tgc.Bot {
 			return notApplicable("block", d)
 		}
