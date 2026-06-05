@@ -298,6 +298,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateStats(msg)
 		case modeSettings:
 			return m.updateSettings(msg)
+		case modeHelp:
+			return m.updateHelp(msg)
 		case modeSummary:
 			m.mode = m.returnMode
 			m.result = nil
@@ -305,6 +307,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			return m.updateList(msg)
 		}
+	}
+	return m, nil
+}
+
+// updateHelp handles the key-help overlay. ?, esc, q, or enter dismiss it.
+func (m *Model) updateHelp(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "?", "esc", "q", "enter":
+		m.mode = m.helpReturn
 	}
 	return m, nil
 }
@@ -348,20 +361,49 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "up", "k":
 		m.move(-1)
+		m.reapplyRange()
 	case "down", "j":
 		m.move(1)
+		m.reapplyRange()
 	case "pgup":
 		m.move(-m.rows())
+		m.reapplyRange()
 	case "pgdown":
 		m.move(m.rows())
+		m.reapplyRange()
 	case "home", "g":
 		m.cursor = 0
 		m.clampScroll()
+		m.reapplyRange()
 	case "end", "G":
 		m.cursor = len(m.view) - 1
 		m.clampScroll()
+		m.reapplyRange()
+	case "shift+up":
+		if !m.rangeActive {
+			m.startRange()
+		}
+		m.move(-1)
+		m.reapplyRange()
+	case "shift+down":
+		if !m.rangeActive {
+			m.startRange()
+		}
+		m.move(1)
+		m.reapplyRange()
+	case "v":
+		if m.rangeActive {
+			m.commitRange()
+		} else {
+			m.startRange()
+		}
+	case "i":
+		m.invertSelection()
+		m.status = "selection inverted"
 	case " ":
-		if d, ok := m.currentDialog(); ok {
+		if m.rangeActive {
+			m.commitRange()
+		} else if d, ok := m.currentDialog(); ok {
 			if m.selected[d.ID] {
 				delete(m.selected, d.ID)
 			} else {
@@ -378,14 +420,30 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.selected[d.ID] = true
 		}
 		m.status = fmt.Sprintf("selected all %d loaded", len(m.dialogs))
+	case "s":
+		m.sort = m.sort.next()
+		m.recomputeView()
+		m.status = "sort: " + m.sort.String()
+	case "o":
+		m.showSelectedOnly = !m.showSelectedOnly
+		m.cursor, m.top = 0, 0
+		m.recomputeView()
 	case "esc":
-		if len(m.selected) > 0 {
+		if m.rangeActive {
+			m.cancelRange()
+		} else if len(m.selected) > 0 {
 			m.selected = make(map[int64]bool)
 			m.status = "selection cleared"
+		} else if m.showSelectedOnly {
+			m.showSelectedOnly = false
+			m.recomputeView()
 		} else {
 			m.mode = modeMenu
 			m.status = ""
 		}
+	case "?":
+		m.helpReturn = modeList
+		m.mode = modeHelp
 	case "/":
 		m.mode = modeFilter
 		m.filterInput.SetValue(m.filterRaw())

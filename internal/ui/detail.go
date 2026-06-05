@@ -18,6 +18,9 @@ func (m *Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "q", "enter":
 		m.mode = modeList
+	case "?":
+		m.helpReturn = modeDetail
+		m.mode = modeHelp
 	case "D":
 		return m.confirmFromDetail(actions.Delete())
 	case "L":
