@@ -85,4 +85,41 @@ var (
 	Mute = lipgloss.NewStyle().
 		Foreground(Secondary).
 		Background(Background)
+
+	// Pane is the rounded border around the list / detail panes.
+	Pane = lipgloss.NewStyle().
+		Foreground(Secondary).
+		Background(Background).
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(Primary)
+
+	// PaneTitle is the inverted title row at the top of a pane.
+	PaneTitle = lipgloss.NewStyle().
+			Foreground(SelectedFG).
+			Background(Primary).
+			Bold(true)
+
+	// ScrollThumb / ScrollTrack draw the 1-column scrollbar gutter.
+	ScrollThumb = lipgloss.NewStyle().
+			Foreground(Primary).
+			Background(Background)
+
+	ScrollTrack = lipgloss.NewStyle().
+			Foreground(Secondary).
+			Background(Background)
+
+	// Footer is the sticky two-line status/help bar at the bottom of every screen.
+	Footer = lipgloss.NewStyle().
+		Foreground(Secondary).
+		Background(Background)
+
+	// HelpKey / HelpDesc are the two columns of the key-help overlay.
+	HelpKey = lipgloss.NewStyle().
+		Foreground(Primary).
+		Background(Background).
+		Bold(true)
+
+	HelpDesc = lipgloss.NewStyle().
+			Foreground(Secondary).
+			Background(Background)
 )
