@@ -28,3 +28,22 @@ func TestFrameTruncatesTallContent(t *testing.T) {
 		t.Fatalf("frame height = %d, want 8", got)
 	}
 }
+
+func TestScrollbarMask(t *testing.T) {
+	// 100 items, window of 10, 10-row gutter.
+	top0 := scrollbarMask(100, 10, 0, 10)
+	if !top0[0] || top0[1] {
+		t.Errorf("at top, thumb should start at row 0: %v", top0)
+	}
+	bottom := scrollbarMask(100, 10, 90, 10)
+	if !bottom[9] || bottom[8] {
+		t.Errorf("at bottom, thumb should end at last row: %v", bottom)
+	}
+	// Everything visible -> no thumb (all track/false).
+	none := scrollbarMask(5, 10, 0, 10)
+	for i, v := range none {
+		if v {
+			t.Errorf("no scroll needed but thumb at %d: %v", i, none)
+		}
+	}
+}
