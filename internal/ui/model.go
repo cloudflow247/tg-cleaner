@@ -30,6 +30,7 @@ const (
 	modeStats
 	modeSettings
 	modeHelp
+	modePalette
 )
 
 // Model is the root Bubble Tea model.
@@ -66,6 +67,9 @@ type Model struct {
 	rangeAnchor      int
 	rangeSnapshot    map[int64]bool
 	helpReturn       mode
+
+	paletteInput  textinput.Model
+	paletteCursor int
 
 	pending        actions.Action // action awaiting confirmation
 	pendingTargets []tgc.Dialog   // snapshot of dialogs the pending action will hit
@@ -311,6 +315,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateSettings(msg)
 		case modeHelp:
 			return m.updateHelp(msg)
+		case modePalette:
+			return m.updatePalette(msg)
 		case modeSummary:
 			m.mode = m.returnMode
 			m.result = nil
@@ -343,6 +349,8 @@ func (m *Model) View() string {
 		content, footer = m.menuContent(), m.menuFooter()
 	case modeHelp:
 		content, footer = m.helpContent(), m.helpFooter()
+	case modePalette:
+		content, footer = m.paletteContent(), m.simpleFooter("↑↓ move · enter run · esc cancel")
 	case modeFilter, modeList:
 		content, footer = m.listContent(), m.footerView()
 	case modeDetail:
@@ -473,6 +481,8 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterInput.SetValue(m.filterRaw())
 		m.filterInput.Focus()
 		return m, textinput.Blink
+	case ":", "ctrl+k":
+		return m, m.openPalette()
 	case "enter":
 		if _, ok := m.currentDialog(); ok {
 			m.mode = modeDetail
