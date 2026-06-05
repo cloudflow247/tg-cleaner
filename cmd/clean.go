@@ -70,8 +70,8 @@ var cleanCmd = &cobra.Command{
 			}
 
 			result := actions.RunBulk(ctx, api, act, targets, actions.Options{DryRun: flagDryRun},
-				func(done, total int, d tgc.Dialog) {
-					fmt.Fprintf(os.Stderr, "\r%s %d/%d %-40s", act.Name, done, total, truncate(d.Name, 38))
+				func(done, total int, o actions.Outcome) {
+					fmt.Fprintf(os.Stderr, "\r%s %d/%d %-40s", act.Name, done, total, truncate(o.Dialog.Name, 38))
 				})
 			fmt.Fprintln(os.Stderr)
 

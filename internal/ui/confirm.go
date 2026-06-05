@@ -7,7 +7,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"tg-cleaner/internal/actions"
-	tgc "tg-cleaner/internal/tg"
 	"tg-cleaner/internal/theme"
 )
 
@@ -59,8 +58,8 @@ func (m *Model) startAction() (tea.Model, tea.Cmd) {
 	m.progDone, m.progTotal, m.progName = 0, len(targets), ""
 
 	go func() {
-		res := actions.RunBulk(m.ctx, m.api, act, targets, opts, func(done, total int, d tgc.Dialog) {
-			ch <- progressMsg{done: done, total: total, name: d.Name}
+		res := actions.RunBulk(m.ctx, m.api, act, targets, opts, func(done, total int, o actions.Outcome) {
+			ch <- progressMsg{done: done, total: total, name: o.Dialog.Name}
 		})
 		ch <- progressMsg{finished: true, result: res}
 		close(ch)

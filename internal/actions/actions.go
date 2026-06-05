@@ -55,33 +55,34 @@ type Result struct {
 	Outcomes []Outcome
 }
 
-// RunBulk applies act to every dialog, reporting progress and tallying results.
-// FLOOD_WAIT errors pause and retry transparently; dry-run records intentions
-// without touching the API.
-func RunBulk(ctx context.Context, api *tg.Client, act Action, ds []tgc.Dialog, opts Options, progress func(done, total int, d tgc.Dialog)) Result {
+// RunBulk applies act to every dialog, reporting each Outcome to progress AFTER
+// the item is processed and tallying results. FLOOD_WAIT errors pause and retry
+// transparently; dry-run records intentions without touching the API.
+func RunBulk(ctx context.Context, api *tg.Client, act Action, ds []tgc.Dialog, opts Options, progress func(done, total int, o Outcome)) Result {
 	res := Result{}
 	for i, d := range ds {
-		if progress != nil {
-			progress(i+1, len(ds), d)
-		}
-
-		if opts.DryRun {
-			res.OK++
-			res.Outcomes = append(res.Outcomes, Outcome{Dialog: d, Status: "would-" + act.Verb})
-			continue
-		}
-
-		err := runWithRetry(ctx, api, act, d, opts)
+		var o Outcome
 		switch {
-		case err == nil:
+		case opts.DryRun:
+			o = Outcome{Dialog: d, Status: "would-" + act.Verb}
 			res.OK++
-			res.Outcomes = append(res.Outcomes, Outcome{Dialog: d, Status: "ok"})
-		case errors.Is(err, ErrSkip):
-			res.Skipped++
-			res.Outcomes = append(res.Outcomes, Outcome{Dialog: d, Status: "skipped", Err: err})
 		default:
-			res.Failed++
-			res.Outcomes = append(res.Outcomes, Outcome{Dialog: d, Status: "failed", Err: err})
+			err := runWithRetry(ctx, api, act, d, opts)
+			switch {
+			case err == nil:
+				o = Outcome{Dialog: d, Status: "ok"}
+				res.OK++
+			case errors.Is(err, ErrSkip):
+				o = Outcome{Dialog: d, Status: "skipped", Err: err}
+				res.Skipped++
+			default:
+				o = Outcome{Dialog: d, Status: "failed", Err: err}
+				res.Failed++
+			}
+		}
+		res.Outcomes = append(res.Outcomes, o)
+		if progress != nil {
+			progress(i+1, len(ds), o)
 		}
 	}
 	return res

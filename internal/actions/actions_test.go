@@ -94,6 +94,35 @@ func TestRunBulkFloodWaitBackoffAndRetry(t *testing.T) {
 	}
 }
 
+func TestRunBulkReportsOutcomePerItem(t *testing.T) {
+	act := Action{Name: "Test", Verb: "test", Past: "tested", Run: func(_ context.Context, _ *tg.Client, d tgc.Dialog, _ Options) error {
+		if d.ID == 1 {
+			return errors.New("boom")
+		}
+		return nil
+	}}
+
+	var got []Outcome
+	var dones []int
+	RunBulk(context.Background(), nil, act, dialogs(3), Options{}, func(done, total int, o Outcome) {
+		got = append(got, o)
+		dones = append(dones, done)
+		if total != 3 {
+			t.Fatalf("total=%d, want 3", total)
+		}
+	})
+
+	if len(got) != 3 {
+		t.Fatalf("callback fired %d times, want 3", len(got))
+	}
+	if dones[0] != 1 || dones[1] != 2 || dones[2] != 3 {
+		t.Fatalf("done sequence = %v, want [1 2 3]", dones)
+	}
+	if got[0].Status != "ok" || got[1].Status != "failed" || got[2].Status != "ok" {
+		t.Fatalf("statuses = %q/%q/%q", got[0].Status, got[1].Status, got[2].Status)
+	}
+}
+
 func TestExportFormats(t *testing.T) {
 	ds := []tgc.Dialog{{ID: 7, Type: tgc.Bot, Name: "SpamBot", Username: "spambot", Unread: 2}}
 
