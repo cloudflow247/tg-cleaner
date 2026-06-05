@@ -44,6 +44,6 @@ var listCmd = &cobra.Command{
 func init() {
 	listCmd.Flags().StringVar(&listType, "type", "", "filter by type: dm|group|channel|bot")
 	listCmd.Flags().StringVar(&listFilter, "filter", "", "filter expression (e.g. \"--muted joined Telegram\")")
-	listCmd.Flags().BoolVar(&listDeleted, "deleted", false, "only deleted-account DMs")
+	listCmd.Flags().BoolVar(&listDeleted, "deleted", false, "only deleted-account DMs (shortcut for --filter=\"--deleted\")")
 	rootCmd.AddCommand(listCmd)
 }

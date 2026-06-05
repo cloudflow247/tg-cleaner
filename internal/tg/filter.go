@@ -16,7 +16,7 @@ type Filter struct {
 
 // ParseFilter parses a filter string. Recognized tokens:
 //
-//	--type=dm|group|channel|bot   --service   --muted   --unread   --empty
+//	--type=dm|group|channel|bot   --service   --muted   --unread   --empty   --deleted
 //
 // Any remaining bare words are joined into a fuzzy name/keyword query.
 func ParseFilter(s string) Filter {

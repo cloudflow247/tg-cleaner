@@ -260,7 +260,7 @@ func buildDialog(d *tg.Dialog, users map[int64]*tg.User, chats map[int64]tg.Chat
 				res.Type = DM
 			}
 			res.Deleted = u.Deleted
-			if u.Deleted {
+			if u.Deleted && res.Type == DM {
 				res.Name = "Deleted Account"
 			}
 		} else {
