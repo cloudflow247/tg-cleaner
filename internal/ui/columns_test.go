@@ -30,3 +30,11 @@ func TestColumnLayoutTotalFits(t *testing.T) {
 		}
 	}
 }
+
+func TestColumnLayoutFitsAllWidths(t *testing.T) {
+	for w := 1; w <= 300; w++ {
+		if lay := solveColumns(w); lay.total() > w {
+			t.Fatalf("width %d: total %d exceeds width (%+v)", w, lay.total(), lay)
+		}
+	}
+}

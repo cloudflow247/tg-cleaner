@@ -22,15 +22,27 @@ const (
 )
 
 // total is the sum of all visible column widths plus inter-column gaps.
+// Gaps are only inserted between consecutive non-zero columns.
 func (l colLayout) total() int {
-	w := l.cursor + colGapW + l.typ + colGapW + l.name
+	cols := []int{l.cursor, l.typ, l.name}
 	if l.showUnread {
-		w += colGapW + l.unread
+		cols = append(cols, l.unread)
 	}
 	if l.showSel {
-		w += colGapW + l.sel
+		cols = append(cols, l.sel)
 	}
-	return w
+	sum := 0
+	prev := false
+	for _, c := range cols {
+		if c > 0 {
+			if prev {
+				sum += colGapW
+			}
+			sum += c
+			prev = true
+		}
+	}
+	return sum
 }
 
 // solveColumns fits the columns into inner width w. NAME absorbs the remaining
@@ -44,21 +56,55 @@ func solveColumns(w int) colLayout {
 	// Minimum NAME width we want before sacrificing optional columns.
 	const nameMin = 10
 
-	fixed := func(ll colLayout) int { return ll.total() - ll.name }
+	// overhead returns the width consumed by all columns except name, plus the
+	// gap that will precede name if any preceding column is non-zero.
+	overhead := func(ll colLayout) int {
+		saved := ll.name
+		ll.name = 0
+		base := ll.total()
+		ll.name = 0
+		// If there will be a preceding column, count the gap before name.
+		if ll.cursor > 0 || ll.typ > 0 {
+			base += colGapW
+		}
+		_ = saved
+		return base
+	}
 
-	l.name = w - fixed(l)
+	l.name = w - overhead(l)
 	if l.name < nameMin {
 		l.showSel = false
 		l.sel = 0
-		l.name = w - fixed(l)
+		l.name = w - overhead(l)
 	}
 	if l.name <= nameMin {
 		l.showUnread = false
 		l.unread = 0
-		l.name = w - fixed(l)
+		l.name = w - overhead(l)
 	}
 	if l.name < 1 {
 		l.name = 1
+	}
+	// Final backstop: never report a layout wider than w. At pathologically
+	// small widths the fixed columns alone may not fit, so shed columns (then
+	// the TYPE tag, then the cursor gutter) until total() fits.
+	for l.total() > w {
+		switch {
+		case l.showSel:
+			l.showSel, l.sel = false, 0
+		case l.showUnread:
+			l.showUnread, l.unread = false, 0
+		case l.name > 1:
+			l.name--
+		case l.name > 0:
+			l.name = 0
+		case l.typ > 0:
+			l.typ = 0
+		case l.cursor > 0:
+			l.cursor--
+		default:
+			return l
+		}
 	}
 	return l
 }
