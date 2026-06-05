@@ -29,6 +29,7 @@ const (
 	modeLoadingAll
 	modeStats
 	modeSettings
+	modeHelp
 )
 
 // Model is the root Bubble Tea model.
@@ -57,6 +58,13 @@ type Model struct {
 	filter      tgc.Filter
 	filterStr   string
 	filterInput textinput.Model
+
+	sort             sortMode
+	showSelectedOnly bool
+	rangeActive      bool
+	rangeAnchor      int
+	rangeSnapshot    map[int64]bool
+	helpReturn       mode
 
 	pending        actions.Action // action awaiting confirmation
 	pendingTargets []tgc.Dialog   // snapshot of dialogs the pending action will hit
@@ -100,14 +108,20 @@ func (m *Model) Init() tea.Cmd {
 	return m.loadNextCmd()
 }
 
-// recomputeView rebuilds the filtered index list and clamps the cursor.
+// recomputeView rebuilds the filtered, optionally selected-only, sorted index
+// list and clamps the cursor.
 func (m *Model) recomputeView() {
 	m.view = m.view[:0]
 	for i, d := range m.dialogs {
-		if m.filter.Matches(d) {
-			m.view = append(m.view, i)
+		if !m.filter.Matches(d) {
+			continue
 		}
+		if m.showSelectedOnly && !m.selected[d.ID] {
+			continue
+		}
+		m.view = append(m.view, i)
 	}
+	m.sortView()
 	if m.cursor >= len(m.view) {
 		m.cursor = len(m.view) - 1
 	}
@@ -148,10 +162,22 @@ func (m *Model) maybeLoadMore() tea.Cmd {
 
 func (m *Model) filterRaw() string { return m.filterStr }
 
+// contentHeight is the rows available between the 1-line brand bar and the
+// 2-line footer.
+func (m *Model) contentHeight() int {
+	h := m.height - 1 - 2
+	if h < 1 {
+		h = 1
+	}
+	return h
+}
+
+// rows is the number of dialog rows visible inside the list pane (content area
+// minus the pane border (2) and title (1)).
 func (m *Model) rows() int {
-	r := m.height - 5 // brand bar (1) + header (2) + status (1) + margin (1)
+	r := m.contentHeight() - 3
 	if r < 1 {
-		return 1
+		r = 1
 	}
 	return r
 }
