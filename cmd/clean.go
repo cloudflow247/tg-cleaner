@@ -13,8 +13,8 @@ import (
 
 	"tg-cleaner/internal/actions"
 	"tg-cleaner/internal/render"
-	"tg-cleaner/internal/theme"
 	tgc "tg-cleaner/internal/tg"
+	"tg-cleaner/internal/theme"
 )
 
 var (

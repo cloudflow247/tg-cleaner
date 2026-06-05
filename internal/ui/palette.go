@@ -133,7 +133,10 @@ func (m *Model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "down", "ctrl+j":
-		m.paletteCursor++
+		matches := filterCommands(paletteCommands(), m.paletteInput.Value())
+		if m.paletteCursor < len(matches)-1 {
+			m.paletteCursor++
+		}
 		return m, nil
 	case "enter":
 		matches := filterCommands(paletteCommands(), m.paletteInput.Value())

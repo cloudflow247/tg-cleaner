@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
 
 func TestFuzzyMatchSubsequence(t *testing.T) {
 	if !fuzzyMatch("dl", "delete") {
@@ -37,5 +41,25 @@ func TestFilterCommandsNarrows(t *testing.T) {
 	got := filterCommands(all, "mute")
 	if len(got) == 0 || len(got) >= len(all) {
 		t.Errorf("filterCommands(mute) returned %d of %d", len(got), len(all))
+	}
+}
+
+func TestPaletteCursorStaysInBounds(t *testing.T) {
+	m := &Model{}
+	m.openPalette() // empty query → all commands match
+	n := len(paletteCommands())
+	down := tea.KeyMsg{Type: tea.KeyDown}
+	for i := 0; i < n+5; i++ { // press down well past the end
+		m.updatePalette(down)
+	}
+	if m.paletteCursor != n-1 {
+		t.Errorf("cursor ran past the last command: got %d, want %d", m.paletteCursor, n-1)
+	}
+	up := tea.KeyMsg{Type: tea.KeyUp}
+	for i := 0; i < n+5; i++ { // and back up past the start
+		m.updatePalette(up)
+	}
+	if m.paletteCursor != 0 {
+		t.Errorf("cursor ran past the first command: got %d, want 0", m.paletteCursor)
 	}
 }

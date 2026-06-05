@@ -9,8 +9,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/spf13/cobra"
 
-	tgc "tg-cleaner/internal/tg"
 	"tg-cleaner/internal/render"
+	tgc "tg-cleaner/internal/tg"
 	"tg-cleaner/internal/theme"
 )
 

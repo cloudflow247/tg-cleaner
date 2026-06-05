@@ -43,7 +43,13 @@ func (m *Model) leftPane(width, height int) string {
 	if inner < 1 {
 		inner = 1
 	}
-	lay := solveColumns(inner)
+	// Rows reserve the last inner column for the scrollbar gutter; the header must
+	// be solved at the same width so its columns line up with the data cells.
+	rowW := inner - 1
+	if rowW < 1 {
+		rowW = 1
+	}
+	lay := solveColumns(rowW)
 	title := m.listTitle(inner)
 	header := m.columnHeader(lay)
 	body := m.rowsBlock(inner, lay, height-4) // border(2) + title(1) + header(1)
@@ -136,7 +142,7 @@ func (m *Model) rowsBlock(width int, lay colLayout, n int) string {
 			end = len(m.view)
 		}
 		for vi := m.top; vi < end; vi++ {
-			lines = append(lines, m.rowLine(vi, solveColumns(rowW)))
+			lines = append(lines, m.rowLine(vi, lay))
 		}
 	}
 	for len(lines) < n {
