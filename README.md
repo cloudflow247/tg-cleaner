@@ -113,12 +113,18 @@ Follow these in order the first time:
 7. **Or use the interactive TUI** for hands-on cleanup:
 
    ```bash
-   ./tg-cleaner            # opens the TUI; add --dry-run to preview every action
+   ./tg-cleaner            # opens the menu hub; add --dry-run to preview every action
    ```
 
-   Move with `↑/↓`, press `Space` to select chats (or `/` to filter, then `a` to
+   The hub lists **Clean Deleted Accounts**, **Browse / Filter Chats**,
+   **Stats**, **Export all**, **Settings**, and **Quit**. Move with `↑/↓`,
+   `Enter` to select, `Esc` to go back (and to quit from the hub). The XLAB
+   banner stays pinned on every screen.
+
+   In **Browse**, press `Space` to select chats (or `/` to filter, then `a` to
    select all matches), then press `D` / `L` / `M` / `B` / `C` / `R` and confirm
-   with `y`. See the [TUI keybinds](#tui-keybinds) below.
+   with `y`. **Settings** toggles dry-run and delete-for-everyone in-session. See
+   the [TUI keybinds](#tui-keybinds) below.
 
 8. **When you're done**, optionally clear the saved session:
 
@@ -132,6 +138,10 @@ Follow these in order the first time:
 # Leave every channel you've joined (preview, then commit):
 ./tg-cleaner clean --type=channel --action=leave --dry-run
 ./tg-cleaner clean --type=channel --action=leave -y
+
+# Delete every "Deleted Account" DM (preview, then commit):
+./tg-cleaner clean --deleted --action=delete --dry-run
+./tg-cleaner clean --deleted --action=delete -y
 
 # Delete chats whose last message is the "X joined Telegram" system notice:
 ./tg-cleaner clean --filter="--service joined Telegram" --action=delete --dry-run
@@ -231,6 +241,7 @@ tg-cleaner clean --filter="joined Telegram" --action=delete --dry-run
 |---|---|
 | `--type` | `dm` \| `group` \| `channel` \| `bot` |
 | `--filter` | Filter expression (see **Filtering**) |
+| `--deleted` | Shortcut for `--filter="--deleted"` (deleted-account DMs only) |
 | `--action` | `delete` \| `leave` \| `mute` \| `block` \| `clear` \| `report` (default `delete`) |
 | `--dry-run` | Preview only |
 | `--yes` / `-y` | Skip the confirmation prompt |
@@ -259,6 +270,7 @@ message text:
 | `--muted` | Muted chats |
 | `--unread` | Chats with unread messages |
 | `--empty` | Chats with no messages exchanged |
+| `--deleted` | DMs whose user deleted their account ("Deleted Account") |
 | `any words` | Fuzzy match on name / last-message text |
 
 Example: `--type=group --muted standup`
@@ -275,7 +287,7 @@ Example: `--type=group --muted standup`
 | `Space` | Toggle select chat under cursor |
 | `a` | Select all currently filtered |
 | `A` / `Ctrl+A` | Select all loaded dialogs |
-| `Esc` | Deselect all |
+| `Esc` | Deselect all (or, when nothing is selected, return to the menu hub) |
 | `/` | Open filter bar (live) |
 | `Enter` | Open chat detail panel |
 | `D` | **Delete** selected |
