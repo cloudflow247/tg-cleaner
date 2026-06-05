@@ -60,6 +60,7 @@ type Model struct {
 	filterInput textinput.Model
 
 	sort             sortMode
+	sortDesc         bool
 	showSelectedOnly bool
 	rangeActive      bool
 	rangeAnchor      int
@@ -434,8 +435,18 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "s":
 		m.commitRange() // anchor is a view index; reordering would dangle it
 		m.sort = m.sort.next()
+		m.sortDesc = false
 		m.recomputeView()
 		m.status = "sort: " + m.sort.String()
+	case "S":
+		m.commitRange()
+		m.sortDesc = !m.sortDesc
+		m.recomputeView()
+		dir := "asc"
+		if m.sortDesc {
+			dir = "desc"
+		}
+		m.status = "sort: " + m.sort.String() + " " + dir
 	case "o":
 		m.commitRange() // anchor is a view index; refiltering would dangle it
 		m.showSelectedOnly = !m.showSelectedOnly
