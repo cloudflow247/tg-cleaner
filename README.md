@@ -121,10 +121,12 @@ Follow these in order the first time:
    `Enter` to select, `Esc` to go back (and to quit from the hub). The XLAB
    banner stays pinned on every screen.
 
-   In **Browse**, press `Space` to select chats (or `/` to filter, then `a` to
-   select all matches), then press `D` / `L` / `M` / `B` / `C` / `R` and confirm
-   with `y`. **Settings** toggles dry-run and delete-for-everyone in-session. See
-   the [TUI keybinds](#tui-keybinds) below.
+   In **Browse**, press `Space` to select chats (or `v` for a range, `/` to
+   filter then `a` to select all matches, `i` to invert), sort with `s`, review
+   with `o` (selected-only), then press `D` / `L` / `M` / `B` / `C` / `R` and
+   confirm with `y`. Press `?` any time for the full keybinding overlay.
+   **Settings** toggles dry-run and delete-for-everyone in-session. See the
+   [TUI keybinds](#tui-keybinds) below.
 
 8. **When you're done**, optionally clear the saved session:
 
@@ -285,11 +287,17 @@ Example: `--type=group --muted standup`
 | `PgUp` / `PgDn` | Page up / down |
 | `g` / `Home`, `G` / `End` | Jump to top / bottom |
 | `Space` | Toggle select chat under cursor |
+| `v` | Visual range select: anchor here, then move to extend (`Space`/`v` commit, `Esc` cancel) |
+| `Shift+↑` / `Shift+↓` | Extend the range selection (where the terminal sends it) |
+| `i` | Invert selection across the current view |
 | `a` | Select all currently filtered |
 | `A` / `Ctrl+A` | Select all loaded dialogs |
-| `Esc` | Deselect all (or, when nothing is selected, return to the menu hub) |
+| `s` | Cycle sort: default → name → unread → type → muted |
+| `o` | Toggle selected-only view (show just the chats you've selected) |
+| `Esc` | Cancel range / deselect all / exit selected-only / return to the menu hub (in that order) |
 | `/` | Open filter bar (live) |
 | `Enter` | Open chat detail panel |
+| `?` | Toggle the keybinding help overlay |
 | `D` | **Delete** selected |
 | `L` | **Leave** selected groups/channels |
 | `M` | **Mute** selected |
@@ -299,10 +307,16 @@ Example: `--type=group --muted standup`
 | `E` | **Export** selected to `tg-cleaner-export.json` |
 | `q` / `Ctrl+C` | Quit |
 
+On wide terminals **Browse** shows a two-pane layout — the dialog list (with a
+scrollbar gutter and `row X/Y` position) on the left and a live detail preview of
+the highlighted chat on the right; it collapses to a single pane on narrow
+terminals. A two-line status/help footer is pinned to the bottom of every screen,
+and `?` opens a full keybinding cheat-sheet.
+
 In the **detail** panel: `D L M B C R` act on that one chat (ignoring any
-multi-selection), `y` / `c` copy its Telegram ID to the clipboard, `Esc` returns
-to the list. In a **confirmation** prompt: `y` to proceed, `n` /
-`Esc` to cancel.
+multi-selection), `y` / `c` copy its Telegram ID to the clipboard, `?` opens the
+help overlay, `Esc` returns to the list. In a **confirmation** prompt: `y` to
+proceed, `n` / `Esc` to cancel.
 
 ---
 
