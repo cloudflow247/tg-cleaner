@@ -13,17 +13,22 @@ import (
 
 	"tg-cleaner/internal/actions"
 	tgc "tg-cleaner/internal/tg"
+	"tg-cleaner/internal/theme"
 )
 
 type mode int
 
 const (
-	modeList mode = iota
+	modeMenu mode = iota
+	modeList
 	modeFilter
 	modeDetail
 	modeConfirm
 	modeRunning
 	modeSummary
+	modeLoadingAll
+	modeStats
+	modeSettings
 )
 
 // Model is the root Bubble Tea model.
@@ -39,6 +44,11 @@ type Model struct {
 	top      int            // first visible row (index into view)
 	mode     mode
 	dryRun   bool
+	revoke   bool // delete-for-everyone, toggled in Settings
+
+	menuCursor    int
+	pendingIntent intent // set while modeLoadingAll drains pages
+	returnMode    mode   // where summary/confirm-cancel returns to
 
 	pager     *tgc.Pager // lazy dialog loader
 	loading   bool       // a page fetch is in flight
@@ -74,7 +84,7 @@ func Run(ctx context.Context, api *tg.Client, selfID int64, dryRun bool) error {
 		api:         api,
 		selfID:      selfID,
 		selected:    make(map[int64]bool),
-		mode:        modeList,
+		mode:        modeMenu,
 		dryRun:      dryRun,
 		filterInput: ti,
 		pager:       tgc.NewPager(selfID),
@@ -139,11 +149,26 @@ func (m *Model) maybeLoadMore() tea.Cmd {
 func (m *Model) filterRaw() string { return m.filterStr }
 
 func (m *Model) rows() int {
-	r := m.height - 4 // header (2) + status (1) + margin (1)
+	r := m.height - 5 // brand bar (1) + header (2) + status (1) + margin (1)
 	if r < 1 {
 		return 1
 	}
 	return r
+}
+
+// brandBar renders the slim branded header shown on every non-hub screen.
+func (m *Model) brandBar() string {
+	loaded := fmt.Sprintf("%d", len(m.dialogs))
+	if m.loading {
+		loaded += "+…"
+	} else if m.allLoaded {
+		loaded += " (all)"
+	}
+	stats := "loaded: " + loaded
+	if m.dryRun {
+		stats += "  ·  DRY-RUN"
+	}
+	return theme.CompactBar(stats)
 }
 
 func (m *Model) clampScroll() {
@@ -196,6 +221,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 			m.status = "load error: " + msg.err.Error()
+			// Don't strand the user on the drain screen — surface the error on
+			// the menu, where the status line is visible and input works again.
+			if m.mode == modeLoadingAll {
+				m.pendingIntent = intentNone
+				m.mode = modeMenu
+			}
 			return m, nil
 		}
 		if len(msg.dialogs) > 0 {
@@ -203,8 +234,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.recomputeView()
 		}
 		m.allLoaded = msg.done
-		// Keep loading while more is needed (e.g. the screen isn't full yet, or
-		// a narrow filter hasn't surfaced enough matches).
+		if m.mode == modeLoadingAll {
+			if m.allLoaded {
+				return m.runIntent(m.pendingIntent)
+			}
+			m.loading = true
+			return m, m.loadNextCmd()
+		}
 		return m, m.maybeLoadMore()
 
 	case progressMsg:
@@ -220,6 +256,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		switch m.mode {
+		case modeMenu:
+			return m.updateMenu(msg)
 		case modeFilter:
 			return m.updateFilter(msg)
 		case modeConfirm:
@@ -228,8 +266,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateDetail(msg)
 		case modeRunning:
 			return m, nil // ignore input during a run
+		case modeLoadingAll:
+			return m.updateLoadingAll(msg)
+		case modeStats:
+			return m.updateStats(msg)
+		case modeSettings:
+			return m.updateSettings(msg)
 		case modeSummary:
-			m.mode = modeList
+			m.mode = m.returnMode
 			m.result = nil
 			return m, m.maybeLoadMore()
 		default:
@@ -243,20 +287,31 @@ func (m *Model) View() string {
 	if m.width == 0 {
 		return "loading…"
 	}
+	if m.mode == modeMenu {
+		return m.menuView()
+	}
+	var body string
 	switch m.mode {
 	case modeFilter:
-		return m.listView() // filter bar drawn inside listView
+		body = m.listView()
 	case modeDetail:
-		return m.detailView()
+		body = m.detailView()
 	case modeConfirm:
-		return m.confirmView()
+		body = m.confirmView()
 	case modeRunning:
-		return m.runningView()
+		body = m.runningView()
 	case modeSummary:
-		return m.summaryView()
+		body = m.summaryView()
+	case modeLoadingAll:
+		body = m.loadingAllView()
+	case modeStats:
+		body = m.statsView()
+	case modeSettings:
+		body = m.settingsView()
 	default:
-		return m.listView()
+		body = m.listView()
 	}
+	return m.brandBar() + "\n" + body
 }
 
 // --- list-mode key handling --------------------------------------------------
@@ -298,8 +353,13 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.status = fmt.Sprintf("selected all %d loaded", len(m.dialogs))
 	case "esc":
-		m.selected = make(map[int64]bool)
-		m.status = "selection cleared"
+		if len(m.selected) > 0 {
+			m.selected = make(map[int64]bool)
+			m.status = "selection cleared"
+		} else {
+			m.mode = modeMenu
+			m.status = ""
+		}
 	case "/":
 		m.mode = modeFilter
 		m.filterInput.SetValue(m.filterRaw())
@@ -346,6 +406,7 @@ func (m *Model) confirmAction(a actions.Action) (tea.Model, tea.Cmd) {
 	}
 	m.pending = a
 	m.pendingTargets = targets
+	m.returnMode = modeList
 	m.mode = modeConfirm
 	return m, nil
 }

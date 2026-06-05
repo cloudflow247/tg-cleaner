@@ -55,3 +55,34 @@ func TestPagerNextWhenDoneReturnsEmpty(t *testing.T) {
 		t.Fatalf("expected nil page, got %v", page)
 	}
 }
+
+func TestBuildDialogFlagsDeletedAccount(t *testing.T) {
+	users := map[int64]*tg.User{7: {ID: 7, Deleted: true}}
+	d := &tg.Dialog{Peer: &tg.PeerUser{UserID: 7}}
+
+	got := buildDialog(d, users, nil, nil, 1, 0)
+
+	if !got.Deleted {
+		t.Fatalf("Deleted = false, want true for a deleted account")
+	}
+	if got.Name != "Deleted Account" {
+		t.Errorf("Name = %q, want %q", got.Name, "Deleted Account")
+	}
+	if got.Type != DM {
+		t.Errorf("Type = %v, want DM", got.Type)
+	}
+}
+
+func TestBuildDialogLiveUserNotDeleted(t *testing.T) {
+	users := map[int64]*tg.User{8: {ID: 8, FirstName: "Ada"}}
+	d := &tg.Dialog{Peer: &tg.PeerUser{UserID: 8}}
+
+	got := buildDialog(d, users, nil, nil, 1, 0)
+
+	if got.Deleted {
+		t.Fatalf("Deleted = true, want false for a live user")
+	}
+	if got.Name != "Ada" {
+		t.Errorf("Name = %q, want %q", got.Name, "Ada")
+	}
+}

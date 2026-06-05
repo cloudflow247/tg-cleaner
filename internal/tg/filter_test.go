@@ -28,6 +28,23 @@ func TestParseFilterTypeAliases(t *testing.T) {
 	}
 }
 
+func TestParseFilterDeleted(t *testing.T) {
+	f := ParseFilter("--deleted")
+	if !f.Deleted {
+		t.Fatalf("ParseFilter(--deleted).Deleted = false, want true")
+	}
+}
+
+func TestMatchesDeleted(t *testing.T) {
+	f := Filter{Deleted: true}
+	if !f.Matches(Dialog{Deleted: true}) {
+		t.Errorf("deleted filter should match a deleted dialog")
+	}
+	if f.Matches(Dialog{Deleted: false}) {
+		t.Errorf("deleted filter should not match a live dialog")
+	}
+}
+
 func TestMatchesPredicates(t *testing.T) {
 	base := Dialog{Type: Group, Name: "Dev Team", LastMessage: "Alice joined Telegram", Unread: 3, Muted: true, IsService: true, Empty: false}
 

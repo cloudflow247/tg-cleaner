@@ -11,11 +11,12 @@ type Filter struct {
 	Muted   bool        // only muted
 	Unread  bool        // only unread
 	Empty   bool        // only chats with no messages exchanged
+	Deleted bool        // only deleted-account DMs
 }
 
 // ParseFilter parses a filter string. Recognized tokens:
 //
-//	--type=dm|group|channel|bot   --service   --muted   --unread   --empty
+//	--type=dm|group|channel|bot   --service   --muted   --unread   --empty   --deleted
 //
 // Any remaining bare words are joined into a fuzzy name/keyword query.
 func ParseFilter(s string) Filter {
@@ -35,6 +36,8 @@ func ParseFilter(s string) Filter {
 			f.Unread = true
 		case tok == "--empty":
 			f.Empty = true
+		case tok == "--deleted":
+			f.Deleted = true
 		default:
 			words = append(words, tok)
 		}
@@ -74,6 +77,9 @@ func (f Filter) Matches(d Dialog) bool {
 		return false
 	}
 	if f.Empty && !d.Empty {
+		return false
+	}
+	if f.Deleted && !d.Deleted {
 		return false
 	}
 	if f.Name != "" {

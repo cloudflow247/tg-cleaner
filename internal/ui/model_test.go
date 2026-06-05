@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"tg-cleaner/internal/actions"
@@ -68,6 +69,34 @@ func TestApplyResultDryRunChangesNothing(t *testing.T) {
 	}
 	if !m.selected[1] || !m.selected[2] {
 		t.Error("dry-run must preserve selection")
+	}
+}
+
+func TestSummaryViewDryRunNeverSaysSucceeded(t *testing.T) {
+	m := newModel(actions.Delete(), true)
+	m.width, m.height = 80, 24
+	m.result = &actions.Result{OK: 1466}
+
+	out := m.summaryView()
+	if strings.Contains(out, "succeeded") {
+		t.Fatalf("dry-run summary must not say succeeded (the bug): %q", out)
+	}
+	if !strings.Contains(out, "DRY-RUN") || !strings.Contains(out, "would") {
+		t.Fatalf("dry-run summary must flag a preview: %q", out)
+	}
+}
+
+func TestSummaryViewRealRunSaysSucceeded(t *testing.T) {
+	m := newModel(actions.Delete(), false)
+	m.width, m.height = 80, 24
+	m.result = &actions.Result{OK: 1466}
+
+	out := m.summaryView()
+	if !strings.Contains(out, "succeeded") {
+		t.Fatalf("real-run summary should say succeeded: %q", out)
+	}
+	if strings.Contains(out, "DRY-RUN") {
+		t.Fatalf("real-run summary must not mention dry-run: %q", out)
 	}
 }
 

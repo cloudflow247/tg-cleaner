@@ -66,6 +66,7 @@ type Dialog struct {
 	Unread      int
 	Members     int
 	Muted       bool
+	Deleted     bool // user account has been deleted ("Deleted Account")
 	IsService   bool // last message is a service/system message
 	Empty       bool // no messages exchanged
 }
@@ -257,6 +258,10 @@ func buildDialog(d *tg.Dialog, users map[int64]*tg.User, chats map[int64]tg.Chat
 				res.Type = Bot
 			default:
 				res.Type = DM
+			}
+			res.Deleted = u.Deleted
+			if u.Deleted && res.Type == DM {
+				res.Name = "Deleted Account"
 			}
 		} else {
 			res.Type = DM
