@@ -18,6 +18,9 @@ func (m *Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "q", "enter":
 		m.mode = modeList
+	case "?":
+		m.helpReturn = modeDetail
+		m.mode = modeHelp
 	case "D":
 		return m.confirmFromDetail(actions.Delete())
 	case "L":
@@ -56,12 +59,9 @@ func (m *Model) confirmFromDetail(a actions.Action) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) detailView() string {
-	d, ok := m.currentDialog()
-	if !ok {
-		m.mode = modeList
-		return m.listView()
-	}
+// dialogDetailBody renders the field list for a single dialog, wrapped to width.
+// Shared by the full-screen detail view and the two-pane right preview.
+func dialogDetailBody(d tgc.Dialog, width int) string {
 	user := d.Username
 	if user == "" {
 		user = "—"
@@ -74,7 +74,7 @@ func (m *Model) detailView() string {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s  %s\n\n", d.Type.Icon(), theme.Highlight.Render(d.Name))
+	fmt.Fprintf(&b, "%s  %s\n\n", d.Type.Icon(), theme.Highlight.Render(truncate(d.Name, max(width-4, 8))))
 	fmt.Fprintf(&b, "Username   : %s\n", user)
 	fmt.Fprintf(&b, "Telegram ID: %d\n", d.ID)
 	fmt.Fprintf(&b, "Type       : %s\n", d.Type)
@@ -84,12 +84,19 @@ func (m *Model) detailView() string {
 	if d.Deleted {
 		fmt.Fprintf(&b, "Deleted    : true (account no longer exists)\n")
 	}
-	fmt.Fprintf(&b, "Last msg   : %s\n", truncate(last, 60))
+	fmt.Fprintf(&b, "Last msg   : %s", truncate(last, max(width-13, 10)))
+	return b.String()
+}
 
-	body := theme.Border.Width(min(m.width-4, 70)).Render(b.String())
-	help := theme.StatusBar.Width(m.width).Render(
-		"D delete · L leave · M mute · B block · C clear · R report · y copy-id · esc back")
-	return body + "\n" + help
+// detailContent renders the full-screen detail panel body (no footer).
+func (m *Model) detailContent() string {
+	d, ok := m.currentDialog()
+	if !ok {
+		m.mode = modeList
+		return m.listContent()
+	}
+	w := min(m.width-4, 70)
+	return theme.Border.Width(w).Render(dialogDetailBody(d, w))
 }
 
 func dashIfZero(n int) string {
@@ -101,6 +108,13 @@ func dashIfZero(n int) string {
 
 func min(a, b int) int {
 	if a < b {
+		return a
+	}
+	return b
+}
+
+func max(a, b int) int {
+	if a > b {
 		return a
 	}
 	return b

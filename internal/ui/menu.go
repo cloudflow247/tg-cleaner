@@ -127,7 +127,9 @@ func (m *Model) exportAll() {
 	m.status = fmt.Sprintf("exported %d dialogs → %s", len(m.dialogs), path)
 }
 
-func (m *Model) menuView() string {
+// menuContent renders the hub banner and menu items (no footer). The footer is
+// added by frame() in View().
+func (m *Model) menuContent() string {
 	var b strings.Builder
 	b.WriteString(theme.Banner.Render(theme.BannerArt))
 	b.WriteString("\n\n")
@@ -138,12 +140,6 @@ func (m *Model) menuView() string {
 			fmt.Fprintf(&b, "   %s\n", theme.Dim.Render(it.label))
 		}
 	}
-	b.WriteString("\n")
-	hint := "↑↓ move · enter select · q quit"
-	if m.status != "" {
-		hint = m.status + "  ·  " + hint
-	}
-	b.WriteString(theme.StatusBar.Render(hint))
 	return b.String()
 }
 
@@ -162,5 +158,5 @@ func (m *Model) updateLoadingAll(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) loadingAllView() string {
-	return theme.Dim.Render(fmt.Sprintf("\n  loading all dialogs… (%d so far) · esc cancel · q quit", len(m.dialogs)))
+	return theme.Dim.Render(fmt.Sprintf("\n  loading all dialogs… (%d so far)", len(m.dialogs)))
 }

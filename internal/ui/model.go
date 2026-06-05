@@ -29,6 +29,7 @@ const (
 	modeLoadingAll
 	modeStats
 	modeSettings
+	modeHelp
 )
 
 // Model is the root Bubble Tea model.
@@ -57,6 +58,13 @@ type Model struct {
 	filter      tgc.Filter
 	filterStr   string
 	filterInput textinput.Model
+
+	sort             sortMode
+	showSelectedOnly bool
+	rangeActive      bool
+	rangeAnchor      int
+	rangeSnapshot    map[int64]bool
+	helpReturn       mode
 
 	pending        actions.Action // action awaiting confirmation
 	pendingTargets []tgc.Dialog   // snapshot of dialogs the pending action will hit
@@ -100,14 +108,20 @@ func (m *Model) Init() tea.Cmd {
 	return m.loadNextCmd()
 }
 
-// recomputeView rebuilds the filtered index list and clamps the cursor.
+// recomputeView rebuilds the filtered, optionally selected-only, sorted index
+// list and clamps the cursor.
 func (m *Model) recomputeView() {
 	m.view = m.view[:0]
 	for i, d := range m.dialogs {
-		if m.filter.Matches(d) {
-			m.view = append(m.view, i)
+		if !m.filter.Matches(d) {
+			continue
 		}
+		if m.showSelectedOnly && !m.selected[d.ID] {
+			continue
+		}
+		m.view = append(m.view, i)
 	}
+	m.sortView()
 	if m.cursor >= len(m.view) {
 		m.cursor = len(m.view) - 1
 	}
@@ -148,10 +162,32 @@ func (m *Model) maybeLoadMore() tea.Cmd {
 
 func (m *Model) filterRaw() string { return m.filterStr }
 
+// contentHeight is the rows available between the 1-line brand bar and the
+// 2-line footer.
+func (m *Model) contentHeight() int {
+	h := m.height - 1 - 2
+	if h < 1 {
+		h = 1
+	}
+	return h
+}
+
+// filterBarHeight is the height of the live filter bar shown above the panes in
+// filter mode: one input line plus FilterBar's bottom border. It is subtracted
+// from the visible-row budget so scrolling and rendering agree (see rows).
+const filterBarHeight = 2
+
+// rows is the number of dialog rows visible inside the list pane (content area
+// minus the pane border (2) and title (1), and the filter bar when in filter
+// mode). clampScroll, maybeLoadMore, paging and rowsBlock all derive from this
+// single value so the cursor can never scroll outside the rendered window.
 func (m *Model) rows() int {
-	r := m.height - 5 // brand bar (1) + header (2) + status (1) + margin (1)
+	r := m.contentHeight() - 3
+	if m.mode == modeFilter {
+		r -= filterBarHeight
+	}
 	if r < 1 {
-		return 1
+		r = 1
 	}
 	return r
 }
@@ -272,6 +308,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateStats(msg)
 		case modeSettings:
 			return m.updateSettings(msg)
+		case modeHelp:
+			return m.updateHelp(msg)
 		case modeSummary:
 			m.mode = m.returnMode
 			m.result = nil
@@ -283,35 +321,47 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// updateHelp handles the key-help overlay. ?, esc, q, or enter dismiss it.
+func (m *Model) updateHelp(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "?", "esc", "q", "enter":
+		m.mode = m.helpReturn
+	}
+	return m, nil
+}
+
 func (m *Model) View() string {
 	if m.width == 0 {
 		return "loading…"
 	}
-	if m.mode == modeMenu {
-		return m.menuView()
-	}
-	var body string
+	var content, footer string
 	switch m.mode {
-	case modeFilter:
-		body = m.listView()
+	case modeMenu:
+		content, footer = m.menuContent(), m.menuFooter()
+	case modeHelp:
+		content, footer = m.helpContent(), m.helpFooter()
+	case modeFilter, modeList:
+		content, footer = m.listContent(), m.footerView()
 	case modeDetail:
-		body = m.detailView()
+		content, footer = m.detailContent(), m.footerView()
 	case modeConfirm:
-		body = m.confirmView()
+		content, footer = m.confirmView(), m.simpleFooter("y confirm · n cancel")
 	case modeRunning:
-		body = m.runningView()
+		content, footer = m.runningView(), m.simpleFooter("running… please wait")
 	case modeSummary:
-		body = m.summaryView()
+		content, footer = m.summaryView(), m.simpleFooter("press any key to return")
 	case modeLoadingAll:
-		body = m.loadingAllView()
+		content, footer = m.loadingAllView(), m.simpleFooter("esc cancel · q quit")
 	case modeStats:
-		body = m.statsView()
+		content, footer = m.statsView(), m.simpleFooter("esc back · q quit")
 	case modeSettings:
-		body = m.settingsView()
+		content, footer = m.settingsView(), m.simpleFooter("d dry-run · r revoke · esc back")
 	default:
-		body = m.listView()
+		content, footer = m.listContent(), m.footerView()
 	}
-	return m.brandBar() + "\n" + body
+	return frame(m.brandBar(), content, footer, m.height)
 }
 
 // --- list-mode key handling --------------------------------------------------
@@ -322,20 +372,49 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "up", "k":
 		m.move(-1)
+		m.reapplyRange()
 	case "down", "j":
 		m.move(1)
+		m.reapplyRange()
 	case "pgup":
 		m.move(-m.rows())
+		m.reapplyRange()
 	case "pgdown":
 		m.move(m.rows())
+		m.reapplyRange()
 	case "home", "g":
 		m.cursor = 0
 		m.clampScroll()
+		m.reapplyRange()
 	case "end", "G":
 		m.cursor = len(m.view) - 1
 		m.clampScroll()
+		m.reapplyRange()
+	case "shift+up":
+		if !m.rangeActive {
+			m.startRange()
+		}
+		m.move(-1)
+		m.reapplyRange()
+	case "shift+down":
+		if !m.rangeActive {
+			m.startRange()
+		}
+		m.move(1)
+		m.reapplyRange()
+	case "v":
+		if m.rangeActive {
+			m.commitRange()
+		} else {
+			m.startRange()
+		}
+	case "i":
+		m.invertSelection()
+		m.status = "selection inverted"
 	case " ":
-		if d, ok := m.currentDialog(); ok {
+		if m.rangeActive {
+			m.commitRange()
+		} else if d, ok := m.currentDialog(); ok {
 			if m.selected[d.ID] {
 				delete(m.selected, d.ID)
 			} else {
@@ -352,14 +431,32 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.selected[d.ID] = true
 		}
 		m.status = fmt.Sprintf("selected all %d loaded", len(m.dialogs))
+	case "s":
+		m.commitRange() // anchor is a view index; reordering would dangle it
+		m.sort = m.sort.next()
+		m.recomputeView()
+		m.status = "sort: " + m.sort.String()
+	case "o":
+		m.commitRange() // anchor is a view index; refiltering would dangle it
+		m.showSelectedOnly = !m.showSelectedOnly
+		m.cursor, m.top = 0, 0
+		m.recomputeView()
 	case "esc":
-		if len(m.selected) > 0 {
+		if m.rangeActive {
+			m.cancelRange()
+		} else if len(m.selected) > 0 {
 			m.selected = make(map[int64]bool)
 			m.status = "selection cleared"
+		} else if m.showSelectedOnly {
+			m.showSelectedOnly = false
+			m.recomputeView()
 		} else {
 			m.mode = modeMenu
 			m.status = ""
 		}
+	case "?":
+		m.helpReturn = modeList
+		m.mode = modeHelp
 	case "/":
 		m.mode = modeFilter
 		m.filterInput.SetValue(m.filterRaw())
