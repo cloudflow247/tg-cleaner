@@ -121,10 +121,11 @@ func TestCommitRangeKeepsSelection(t *testing.T) {
 }
 
 func TestFilterModeRowsMatchRenderedWindow(t *testing.T) {
-	// In filter mode rowsBlock renders contentHeight-filterBarHeight-3 rows; if
-	// rows() (used by clampScroll/paging) disagrees, the cursor scrolls off-screen.
+	// In filter mode rowsBlock renders contentHeight-filterBarHeight-4 rows
+	// (border 2 + title 1 + column header 1); if rows() (used by
+	// clampScroll/paging) disagrees, the cursor scrolls off-screen.
 	m := &Model{width: 120, height: 24, mode: modeFilter, selected: map[int64]bool{}}
-	rendered := m.contentHeight() - filterBarHeight - 3
+	rendered := m.contentHeight() - filterBarHeight - 4
 	if m.rows() != rendered {
 		t.Fatalf("filter-mode rows() = %d, rendered window = %d; cursor can scroll off", m.rows(), rendered)
 	}

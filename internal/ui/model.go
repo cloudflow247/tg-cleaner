@@ -183,7 +183,7 @@ const filterBarHeight = 2
 // mode). clampScroll, maybeLoadMore, paging and rowsBlock all derive from this
 // single value so the cursor can never scroll outside the rendered window.
 func (m *Model) rows() int {
-	r := m.contentHeight() - 3
+	r := m.contentHeight() - 4
 	if m.mode == modeFilter {
 		r -= filterBarHeight
 	}
