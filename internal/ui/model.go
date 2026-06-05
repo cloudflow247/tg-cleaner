@@ -53,7 +53,7 @@ type Model struct {
 	result         *actions.Result
 
 	progDone, progTotal int
-	progName            string
+	runLog              []runLine
 	progCh              chan progressMsg
 
 	width, height int
@@ -214,7 +214,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.mode = modeSummary
 			return m, nil
 		}
-		m.progDone, m.progTotal, m.progName = msg.done, msg.total, msg.name
+		m.progDone, m.progTotal = msg.done, msg.total
+		m.runLog = append(m.runLog, runLine{o: msg.outcome, done: msg.done, total: msg.total})
 		return m, waitForProgress(m.progCh)
 
 	case tea.KeyMsg:

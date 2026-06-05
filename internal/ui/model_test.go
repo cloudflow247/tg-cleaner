@@ -70,3 +70,42 @@ func TestApplyResultDryRunChangesNothing(t *testing.T) {
 		t.Error("dry-run must preserve selection")
 	}
 }
+
+func TestProgressMsgAppendsMultipleRunLines(t *testing.T) {
+	m := &Model{progCh: make(chan progressMsg, 2)}
+	o1 := actions.Outcome{Dialog: tgc.Dialog{Name: "Foo", Type: tgc.Group}, Status: "ok"}
+	o2 := actions.Outcome{Dialog: tgc.Dialog{Name: "Bar", Type: tgc.Channel}, Status: "failed"}
+
+	m.Update(progressMsg{done: 1, total: 2, outcome: o1})
+	m.Update(progressMsg{done: 2, total: 2, outcome: o2})
+
+	if len(m.runLog) != 2 {
+		t.Fatalf("runLog len = %d, want 2", len(m.runLog))
+	}
+	if m.runLog[0].o.Dialog.Name != "Foo" || m.runLog[0].done != 1 {
+		t.Fatalf("first line = %+v, want Foo/1", m.runLog[0])
+	}
+	if m.runLog[1].o.Dialog.Name != "Bar" || m.runLog[1].done != 2 {
+		t.Fatalf("second line = %+v, want Bar/2", m.runLog[1])
+	}
+	if m.progDone != 2 || m.progTotal != 2 {
+		t.Fatalf("progDone/progTotal = %d/%d, want 2/2", m.progDone, m.progTotal)
+	}
+}
+
+func TestProgressMsgAppendsRunLog(t *testing.T) {
+	m := &Model{progCh: make(chan progressMsg, 1)}
+	o := actions.Outcome{Dialog: tgc.Dialog{Name: "Foo", Type: tgc.Group}, Status: "ok"}
+
+	m.Update(progressMsg{done: 1, total: 3, outcome: o})
+
+	if len(m.runLog) != 1 {
+		t.Fatalf("runLog len = %d, want 1", len(m.runLog))
+	}
+	if m.runLog[0].done != 1 || m.runLog[0].total != 3 {
+		t.Fatalf("runLine done/total = %d/%d, want 1/3", m.runLog[0].done, m.runLog[0].total)
+	}
+	if m.progDone != 1 || m.progTotal != 3 {
+		t.Fatalf("progDone/progTotal = %d/%d, want 1/3", m.progDone, m.progTotal)
+	}
+}

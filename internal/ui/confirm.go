@@ -7,17 +7,25 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"tg-cleaner/internal/actions"
-	tgc "tg-cleaner/internal/tg"
 	"tg-cleaner/internal/theme"
 )
 
 // progressMsg streams a bulk run's progress into the Bubble Tea loop. A message
-// with finished=true carries the final Result.
+// with finished=true carries the final Result; otherwise it carries one
+// completed Outcome plus the running counter.
 type progressMsg struct {
 	done, total int
-	name        string
+	outcome     actions.Outcome
 	finished    bool
 	result      actions.Result
+}
+
+// runLine is one rendered entry in the running log pane. done/total are frozen
+// at the moment the outcome arrived, so each line shows the counter as it was
+// when that action completed.
+type runLine struct {
+	o           actions.Outcome
+	done, total int
 }
 
 // waitForProgress reads the next streamed message from the runner channel.
@@ -56,11 +64,12 @@ func (m *Model) startAction() (tea.Model, tea.Cmd) {
 	ch := make(chan progressMsg, 32)
 	m.progCh = ch
 	m.mode = modeRunning
-	m.progDone, m.progTotal, m.progName = 0, len(targets), ""
+	m.progDone, m.progTotal = 0, len(targets)
+	m.runLog = nil
 
 	go func() {
-		res := actions.RunBulk(m.ctx, m.api, act, targets, opts, func(done, total int, d tgc.Dialog) {
-			ch <- progressMsg{done: done, total: total, name: d.Name}
+		res := actions.RunBulk(m.ctx, m.api, act, targets, opts, func(done, total int, o actions.Outcome) {
+			ch <- progressMsg{done: done, total: total, outcome: o}
 		})
 		ch <- progressMsg{finished: true, result: res}
 		close(ch)
@@ -98,11 +107,26 @@ func (m *Model) confirmView() string {
 
 func (m *Model) runningView() string {
 	bar := progressBar(m.progDone, m.progTotal, 30)
-	body := fmt.Sprintf("%s\n\n%s %d / %d\n%s",
-		theme.Highlight.Render(m.pending.Name+"…"),
-		bar, m.progDone, m.progTotal,
-		theme.Dim.Render(oneLine(m.progName)))
-	return theme.Border.Width(min(m.width-4, 60)).Render(body)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\n%s %d / %d\n",
+		theme.Highlight.Render(m.pending.Name+"…"), bar, m.progDone, m.progTotal)
+
+	// Scrolling tail: show the most recent log lines that fit the window.
+	// 8 reserved rows: title(1) + blank(1) + bar(1) + newline(1) + border(2) + slack(2).
+	maxLines := m.height - 8
+	if maxLines < 1 {
+		maxLines = 1
+	}
+	start := 0
+	if len(m.runLog) > maxLines {
+		start = len(m.runLog) - maxLines
+	}
+	for _, e := range m.runLog[start:] {
+		line := actions.FormatOutcome(m.pending, e.o, e.done, e.total)
+		fmt.Fprintf(&b, "\n%s", actions.StyleOutcome(e.o, line))
+	}
+
+	return theme.Border.Width(min(m.width-4, 70)).Render(b.String())
 }
 
 func (m *Model) summaryView() string {

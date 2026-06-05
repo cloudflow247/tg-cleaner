@@ -14,7 +14,7 @@ const permanentMute = 2147483647
 
 // Mute mutes a dialog indefinitely.
 func Mute() Action {
-	return Action{Name: "Mute", Verb: "mute", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
+	return Action{Name: "Mute", Verb: "mute", Past: "muted", Run: func(ctx context.Context, api *tg.Client, d tgc.Dialog, opts Options) error {
 		var settings tg.InputPeerNotifySettings
 		settings.SetMuteUntil(permanentMute)
 		_, err := api.AccountUpdateNotifySettings(ctx, &tg.AccountUpdateNotifySettingsRequest{
