@@ -8,6 +8,10 @@ import (
 	tgc "tg-cleaner/internal/tg"
 )
 
+// tgcParse is a thin alias so non-filter files can build a filter without
+// importing the tg package directly.
+func tgcParse(s string) tgc.Filter { return tgc.ParseFilter(s) }
+
 // filterStatus describes the live filter result: matches over total loaded.
 func (m *Model) filterStatus(total int) string {
 	return fmt.Sprintf("filter · %d/%d match · enter apply · esc keep", len(m.view), total)

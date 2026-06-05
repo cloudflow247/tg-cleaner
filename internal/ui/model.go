@@ -491,6 +491,16 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.confirmAction(actions.Report())
 	case "E":
 		m.exportSelected()
+	case "f1":
+		m.applyPreset("unread")
+	case "f2":
+		m.applyPreset("muted")
+	case "f3":
+		m.applyPreset("groups")
+	case "f4":
+		m.applyPreset("channels")
+	case "f5":
+		m.applyPreset("deleted")
 	}
 	return m, m.maybeLoadMore()
 }
