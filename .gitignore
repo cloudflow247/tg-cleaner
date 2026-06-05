@@ -1,4 +1,5 @@
 /tg-cleaner
+/tg-cleaner-export.json
 /dist/
 *.enc
 key
