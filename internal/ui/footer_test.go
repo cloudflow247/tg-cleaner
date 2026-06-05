@@ -23,3 +23,26 @@ func TestFooterLinesAlwaysTwoLinesWithinWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestFooterViewShowsSelectionCount(t *testing.T) {
+	m := &Model{width: 100, mode: modeList, selected: map[int64]bool{1: true, 2: true}}
+	out := m.footerView()
+	if !strings.Contains(out, "sel 2") {
+		t.Fatalf("list footer should show selection count: %q", out)
+	}
+}
+
+func TestFooterViewVisualMode(t *testing.T) {
+	m := &Model{width: 100, mode: modeList, selected: map[int64]bool{}, rangeActive: true}
+	if !strings.Contains(m.footerView(), "VISUAL") {
+		t.Fatal("visual-range footer should say VISUAL")
+	}
+}
+
+func TestHelpContentListsKeys(t *testing.T) {
+	m := &Model{width: 100, height: 24}
+	out := m.helpContent()
+	if !strings.Contains(out, "invert") || !strings.Contains(out, "sort") {
+		t.Fatalf("help overlay should list new keys: %q", out)
+	}
+}

@@ -127,6 +127,22 @@ func (m *Model) exportAll() {
 	m.status = fmt.Sprintf("exported %d dialogs → %s", len(m.dialogs), path)
 }
 
+// menuContent renders the hub banner and menu items (no footer). The footer is
+// added by frame() in View().
+func (m *Model) menuContent() string {
+	var b strings.Builder
+	b.WriteString(theme.Banner.Render(theme.BannerArt))
+	b.WriteString("\n\n")
+	for i, it := range menuEntries() {
+		if i == m.menuCursor {
+			fmt.Fprintf(&b, "%s%s\n", theme.Highlight.Render(" ▸ "), theme.Highlight.Render(it.label))
+		} else {
+			fmt.Fprintf(&b, "   %s\n", theme.Dim.Render(it.label))
+		}
+	}
+	return b.String()
+}
+
 func (m *Model) menuView() string {
 	var b strings.Builder
 	b.WriteString(theme.Banner.Render(theme.BannerArt))
