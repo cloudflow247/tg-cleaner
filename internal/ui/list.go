@@ -16,7 +16,7 @@ func (m *Model) listContent() string {
 	var head string
 	if m.mode == modeFilter {
 		head = theme.FilterBar.Width(m.width).Render(m.filterInput.View())
-		ch -= lipgloss.Height(head)
+		ch -= filterBarHeight // keep in lock-step with rows()
 		if ch < 1 {
 			ch = 1
 		}

@@ -172,10 +172,20 @@ func (m *Model) contentHeight() int {
 	return h
 }
 
+// filterBarHeight is the height of the live filter bar shown above the panes in
+// filter mode: one input line plus FilterBar's bottom border. It is subtracted
+// from the visible-row budget so scrolling and rendering agree (see rows).
+const filterBarHeight = 2
+
 // rows is the number of dialog rows visible inside the list pane (content area
-// minus the pane border (2) and title (1)).
+// minus the pane border (2) and title (1), and the filter bar when in filter
+// mode). clampScroll, maybeLoadMore, paging and rowsBlock all derive from this
+// single value so the cursor can never scroll outside the rendered window.
 func (m *Model) rows() int {
 	r := m.contentHeight() - 3
+	if m.mode == modeFilter {
+		r -= filterBarHeight
+	}
 	if r < 1 {
 		r = 1
 	}
@@ -422,10 +432,12 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.status = fmt.Sprintf("selected all %d loaded", len(m.dialogs))
 	case "s":
+		m.commitRange() // anchor is a view index; reordering would dangle it
 		m.sort = m.sort.next()
 		m.recomputeView()
 		m.status = "sort: " + m.sort.String()
 	case "o":
+		m.commitRange() // anchor is a view index; refiltering would dangle it
 		m.showSelectedOnly = !m.showSelectedOnly
 		m.cursor, m.top = 0, 0
 		m.recomputeView()

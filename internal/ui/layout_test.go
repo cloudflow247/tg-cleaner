@@ -47,3 +47,18 @@ func TestScrollbarMask(t *testing.T) {
 		}
 	}
 }
+
+func TestFrameNeverExceedsHeight(t *testing.T) {
+	for _, h := range []int{1, 2, 3, 4} {
+		out := frame("BRAND", "x\ny\nz", "f1\nf2", h)
+		if got := lipgloss.Height(out); got > h {
+			t.Errorf("height %d: frame produced %d lines (exceeds height)", h, got)
+		}
+	}
+	// Even when too short for content, the footer's last line stays at the bottom.
+	out := frame("BRAND", "x\ny", "f1\nf2", 2)
+	lines := strings.Split(out, "\n")
+	if lines[len(lines)-1] != "f2" {
+		t.Errorf("footer not pinned at tiny height: %q", lines)
+	}
+}

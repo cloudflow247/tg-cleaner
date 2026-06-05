@@ -18,7 +18,7 @@ var helpRows = [][2]string{
 	{"i", "invert selection"},
 	{"a / A", "select all filtered / all loaded"},
 	{"o", "toggle selected-only view"},
-	{"s", "cycle sort (name/unread/type/muted)"},
+	{"s", "cycle sort (default/name/unread/type/muted)"},
 	{"/", "filter"},
 	{"enter", "open chat detail"},
 	{"D L M B C R", "delete leave mute block clear report"},

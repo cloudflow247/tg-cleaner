@@ -68,3 +68,64 @@ func TestInvertKey(t *testing.T) {
 		t.Fatalf("'i' should invert selection: %v", m.selected)
 	}
 }
+
+func TestSortExitsVisualRange(t *testing.T) {
+	m := keyModel()
+	press(m, "v")
+	if !m.rangeActive {
+		t.Fatal("'v' should start a visual range")
+	}
+	press(m, "s")
+	if m.rangeActive {
+		t.Fatal("'s' (sort) must exit visual range so the anchor can't dangle")
+	}
+}
+
+func TestSelectedOnlyExitsVisualRange(t *testing.T) {
+	m := keyModel()
+	press(m, "v")
+	press(m, "o")
+	if m.rangeActive {
+		t.Fatal("'o' (selected-only) must exit visual range so the anchor can't dangle")
+	}
+}
+
+func TestCancelRangeRevertsToSnapshot(t *testing.T) {
+	m := keyModel()
+	m.selected[1] = true // pre-existing selection
+	m.cursor = 1
+	m.startRange() // anchor row 1 (id 2)
+	m.cursor = 2
+	m.reapplyRange() // now spans id 2..3 on top of snapshot {1}
+	m.cancelRange()
+	if !m.selected[1] || m.selected[2] || m.selected[3] {
+		t.Fatalf("cancel should restore the {1} snapshot, got %v", m.selected)
+	}
+	if m.rangeActive {
+		t.Fatal("cancel should exit visual range")
+	}
+}
+
+func TestCommitRangeKeepsSelection(t *testing.T) {
+	m := keyModel()
+	m.startRange() // anchor row 0 (id 1)
+	m.cursor = 2
+	m.reapplyRange()
+	m.commitRange()
+	if !m.selected[1] || !m.selected[2] || !m.selected[3] {
+		t.Fatalf("commit should keep the swept range, got %v", m.selected)
+	}
+	if m.rangeActive {
+		t.Fatal("commit should exit visual range")
+	}
+}
+
+func TestFilterModeRowsMatchRenderedWindow(t *testing.T) {
+	// In filter mode rowsBlock renders contentHeight-filterBarHeight-3 rows; if
+	// rows() (used by clampScroll/paging) disagrees, the cursor scrolls off-screen.
+	m := &Model{width: 120, height: 24, mode: modeFilter, selected: map[int64]bool{}}
+	rendered := m.contentHeight() - filterBarHeight - 3
+	if m.rows() != rendered {
+		t.Fatalf("filter-mode rows() = %d, rendered window = %d; cursor can scroll off", m.rows(), rendered)
+	}
+}

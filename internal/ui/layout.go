@@ -13,14 +13,30 @@ import (
 const paneThreshold = 90
 
 // frame composes a full screen: a top bar, a content area padded or truncated to
-// exactly (height - top - footer) lines, and a footer pinned to the bottom. The
-// result is always exactly `height` lines tall (for height >= top+footer+1).
+// fill, and a footer pinned to the bottom. The result is never taller than
+// `height`; when there is room for content it is exactly `height` lines. On a
+// terminal too short to hold the top bar, content, and footer, the footer wins:
+// the bottom `height` lines are returned so the footer is never pushed off.
 func frame(top, content, footer string, height int) string {
-	contentH := height - lipgloss.Height(top) - lipgloss.Height(footer)
-	if contentH < 1 {
-		contentH = 1
+	topH := lipgloss.Height(top)
+	footH := lipgloss.Height(footer)
+	if height <= topH+footH {
+		return lastLines(top+"\n"+footer, height)
 	}
+	contentH := height - topH - footH
 	return strings.Join([]string{top, clampHeight(content, contentH), footer}, "\n")
+}
+
+// lastLines returns the final n lines of s (all of s if it has fewer).
+func lastLines(s string, n int) string {
+	if n < 1 {
+		n = 1
+	}
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // scrollbarMask returns an n-element slice marking which gutter rows are the

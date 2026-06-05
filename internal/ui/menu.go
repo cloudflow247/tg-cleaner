@@ -158,5 +158,5 @@ func (m *Model) updateLoadingAll(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) loadingAllView() string {
-	return theme.Dim.Render(fmt.Sprintf("\n  loading all dialogs… (%d so far) · esc cancel · q quit", len(m.dialogs)))
+	return theme.Dim.Render(fmt.Sprintf("\n  loading all dialogs… (%d so far)", len(m.dialogs)))
 }
