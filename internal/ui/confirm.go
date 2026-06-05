@@ -20,7 +20,9 @@ type progressMsg struct {
 	result      actions.Result
 }
 
-// runLine is one rendered entry in the running log pane.
+// runLine is one rendered entry in the running log pane. done/total are frozen
+// at the moment the outcome arrived, so each line shows the counter as it was
+// when that action completed.
 type runLine struct {
 	o           actions.Outcome
 	done, total int
@@ -110,6 +112,7 @@ func (m *Model) runningView() string {
 		theme.Highlight.Render(m.pending.Name+"…"), bar, m.progDone, m.progTotal)
 
 	// Scrolling tail: show the most recent log lines that fit the window.
+	// 8 reserved rows: title(1) + blank(1) + bar(1) + newline(1) + border(2) + slack(2).
 	maxLines := m.height - 8
 	if maxLines < 1 {
 		maxLines = 1
