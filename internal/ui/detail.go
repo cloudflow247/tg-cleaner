@@ -81,6 +81,9 @@ func (m *Model) detailView() string {
 	fmt.Fprintf(&b, "Members    : %s\n", dashIfZero(d.Members))
 	fmt.Fprintf(&b, "Unread     : %d\n", d.Unread)
 	fmt.Fprintf(&b, "Muted      : %t\n", d.Muted)
+	if d.Deleted {
+		fmt.Fprintf(&b, "Deleted    : true (account no longer exists)\n")
+	}
 	fmt.Fprintf(&b, "Last msg   : %s\n", truncate(last, 60))
 
 	body := theme.Border.Width(min(m.width-4, 70)).Render(b.String())
