@@ -332,7 +332,7 @@ func (m *Model) View() string {
 	var body string
 	switch m.mode {
 	case modeFilter:
-		body = m.listView()
+		body = m.listContent()
 	case modeDetail:
 		body = m.detailContent()
 	case modeConfirm:
@@ -348,7 +348,7 @@ func (m *Model) View() string {
 	case modeSettings:
 		body = m.settingsView()
 	default:
-		body = m.listView()
+		body = m.listContent()
 	}
 	return m.brandBar() + "\n" + body
 }

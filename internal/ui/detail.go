@@ -93,7 +93,7 @@ func (m *Model) detailContent() string {
 	d, ok := m.currentDialog()
 	if !ok {
 		m.mode = modeList
-		return ""
+		return m.listContent()
 	}
 	w := min(m.width-4, 70)
 	return theme.Border.Width(w).Render(dialogDetailBody(d, w))

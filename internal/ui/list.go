@@ -9,65 +9,118 @@ import (
 	"tg-cleaner/internal/theme"
 )
 
-// listView renders the sticky header, the paginated dialog rows, and the status
-// bar (or the filter bar when in filter mode).
-func (m *Model) listView() string {
-	var b strings.Builder
-	b.WriteString(m.headerView())
-	b.WriteByte('\n')
-	b.WriteString(m.rowsView())
-	b.WriteByte('\n')
+// listContent renders the two-pane list (or a single pane when narrow), sized to
+// exactly contentHeight lines. A footer is added by frame() in View().
+func (m *Model) listContent() string {
+	ch := m.contentHeight()
+	var head string
 	if m.mode == modeFilter {
-		b.WriteString(theme.FilterBar.Render(m.filterInput.View()))
-	} else {
-		b.WriteString(m.statusView())
+		head = theme.FilterBar.Width(m.width).Render(m.filterInput.View())
+		ch -= lipgloss.Height(head)
+		if ch < 1 {
+			ch = 1
+		}
 	}
-	return b.String()
+
+	var panes string
+	if m.width < paneThreshold {
+		panes = m.leftPane(m.width, ch)
+	} else {
+		leftW := m.width * 55 / 100
+		panes = lipgloss.JoinHorizontal(lipgloss.Top,
+			m.leftPane(leftW, ch), m.rightPane(m.width-leftW, ch))
+	}
+	if head != "" {
+		return head + "\n" + panes
+	}
+	return panes
 }
 
-func (m *Model) headerView() string {
-	dry := ""
-	if m.dryRun {
-		dry = "  [DRY-RUN]"
+// leftPane renders the bordered dialog list: a title row plus the visible rows
+// with a scrollbar gutter, sized to the given total width and height.
+func (m *Model) leftPane(width, height int) string {
+	inner := width - 2
+	if inner < 1 {
+		inner = 1
 	}
-	filt := "all"
-	if m.filterStr != "" {
-		filt = m.filterStr
+	title := m.listTitle(inner)
+	body := m.rowsBlock(inner, height-3) // border(2) + title(1)
+	return theme.Pane.Width(inner).Height(height - 2).Render(title + "\n" + body)
+}
+
+// rightPane renders the bordered live detail of the highlighted chat.
+func (m *Model) rightPane(width, height int) string {
+	inner := width - 2
+	if inner < 1 {
+		inner = 1
 	}
-	loaded := fmt.Sprintf("%d", len(m.dialogs))
-	if m.loading {
-		loaded += "+…"
-	} else if m.allLoaded {
-		loaded += " (all)"
+	title := theme.PaneTitle.Width(inner).Render(" Detail")
+	var body string
+	if d, ok := m.currentDialog(); ok {
+		body = dialogDetailBody(d, inner)
+	} else {
+		body = theme.Dim.Render("  no chat selected")
 	}
-	left := fmt.Sprintf(" XLAB.CODES  filter: %s%s", filt, dry)
-	right := fmt.Sprintf("selected: %d  •  loaded: %s ", len(m.selected), loaded)
-	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right)
+	return theme.Pane.Width(inner).Height(height - 2).Render(title + "\n" + body)
+}
+
+// listTitle renders the left pane's title row: sort + selected-only + position.
+func (m *Model) listTitle(width int) string {
+	left := " Dialogs · sort:" + m.sort.String()
+	if m.showSelectedOnly {
+		left += " · [selected]"
+	}
+	right := ""
+	if len(m.view) > 0 {
+		right = fmt.Sprintf("%d/%d ", m.cursor+1, len(m.view))
+	}
+	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {
 		gap = 1
 	}
-	return theme.Header.Width(m.width).Render(left + strings.Repeat(" ", gap) + right)
+	return theme.PaneTitle.Width(width).Render(
+		truncate(left+strings.Repeat(" ", gap)+right, width))
 }
 
-func (m *Model) rowsView() string {
-	if len(m.view) == 0 {
-		if m.loading || !m.allLoaded {
-			return theme.Dim.Render("  loading dialogs…")
-		}
-		return theme.Dim.Render("  no dialogs match the current filter")
+// rowsBlock renders exactly n row lines (padded if fewer) with a scrollbar gutter.
+func (m *Model) rowsBlock(width, n int) string {
+	if n < 1 {
+		n = 1
+	}
+	rowW := width - 1 // reserve the last column for the scrollbar
+	if rowW < 1 {
+		rowW = 1
 	}
 	var lines []string
-	end := m.top + m.rows()
-	if end > len(m.view) {
-		end = len(m.view)
+	if len(m.view) == 0 {
+		msg := "  no dialogs match the current filter"
+		if m.loading || !m.allLoaded {
+			msg = "  loading dialogs…"
+		}
+		lines = append(lines, theme.Dim.Width(rowW).Render(truncate(msg, rowW)))
+	} else {
+		end := m.top + n
+		if end > len(m.view) {
+			end = len(m.view)
+		}
+		for vi := m.top; vi < end; vi++ {
+			lines = append(lines, m.rowLine(vi, rowW))
+		}
 	}
-	for vi := m.top; vi < end; vi++ {
-		lines = append(lines, m.rowLine(vi))
+	for len(lines) < n {
+		lines = append(lines, theme.Row.Width(rowW).Render(""))
+	}
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	bars := scrollbar(len(m.view), n, m.top, n)
+	for i := range lines {
+		lines[i] += bars[i]
 	}
 	return strings.Join(lines, "\n")
 }
 
-func (m *Model) rowLine(vi int) string {
+func (m *Model) rowLine(vi, width int) string {
 	d := m.dialogs[m.view[vi]]
 
 	cursor := "  "
@@ -87,38 +140,25 @@ func (m *Model) rowLine(vi int) string {
 		badges += " 🔇"
 	}
 
-	// Reserve room for fixed columns; truncate name + preview to fit width.
 	fixed := lipgloss.Width(cursor + check + " " + d.Type.Icon() + "  " + badges)
-	avail := m.width - fixed - 2
+	avail := width - fixed - 2
 	if avail < 10 {
 		avail = 10
 	}
 	name := truncate(d.Name, avail/2)
 	preview := truncate(oneLine(d.LastMessage), avail-lipgloss.Width(name)-3)
 
-	// Keep the row text unstyled: a single row-level style is applied below so
-	// the whole line (including the selected green background) renders uniformly.
-	// Nesting an inner style here would leave its colors stuck mid-row.
 	text := fmt.Sprintf("%s %s  %s %s — %s%s",
 		cursor, check, d.Type.Icon(), name, preview, badges)
 
 	switch {
 	case m.selected[d.ID]:
-		return theme.RowSelected.Width(m.width).Render(text)
+		return theme.RowSelected.Width(width).Render(text)
 	case vi == m.cursor:
-		return theme.RowCursor.Width(m.width).Render(text)
+		return theme.RowCursor.Width(width).Render(text)
 	default:
-		return theme.Row.Width(m.width).Render(text)
+		return theme.Row.Width(width).Render(text)
 	}
-}
-
-func (m *Model) statusView() string {
-	if m.status != "" {
-		return theme.StatusBar.Width(m.width).Render(m.status +
-			"  ·  ?:keys  q:quit")
-	}
-	keys := "↑↓ move · space select · a all-filtered · A all · / filter · enter detail · D L M B C R act · E export · esc clear · q quit"
-	return theme.StatusBar.Width(m.width).Render(keys)
 }
 
 // --- text helpers ------------------------------------------------------------
