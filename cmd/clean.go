@@ -7,10 +7,13 @@ import (
 	"os"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/gotd/td/tg"
 	"github.com/spf13/cobra"
 
 	"tg-cleaner/internal/actions"
+	"tg-cleaner/internal/render"
+	"tg-cleaner/internal/theme"
 	tgc "tg-cleaner/internal/tg"
 )
 
@@ -19,6 +22,7 @@ var (
 	cleanFilter  string
 	cleanAction  string
 	cleanDeleted bool
+	cleanPlain   bool
 )
 
 var cleanCmd = &cobra.Command{
@@ -61,11 +65,18 @@ var cleanCmd = &cobra.Command{
 				return nil
 			}
 
-			fmt.Printf("%s %d dialog(s)", act.Name, len(targets))
+			r := render.Detect(cleanPlain)
+			header := fmt.Sprintf("%s %d dialog(s)", act.Name, len(targets))
 			if flagDryRun {
-				fmt.Print("  [DRY-RUN]")
+				if r.ColorEnabled() {
+					header += "  " + theme.Badge.Render(" DRY-RUN ")
+				} else {
+					header += "  [DRY-RUN]"
+				}
+			} else if r.ColorEnabled() {
+				header = theme.Error.Render(header + "  — cannot be undone")
 			}
-			fmt.Println()
+			fmt.Println(header)
 
 			if !flagDryRun && !flagYes {
 				if !confirm(fmt.Sprintf("Proceed to %s %d dialog(s)? This cannot be undone.", act.Verb, len(targets))) {
@@ -79,7 +90,7 @@ var cleanCmd = &cobra.Command{
 					fmt.Fprintln(os.Stderr, actions.StyleOutcome(o, actions.FormatOutcome(act, o, done, total)))
 				})
 
-			printSummary(act, result, flagDryRun)
+			printSummary(r, act, result, flagDryRun)
 			return nil
 		})
 	},
@@ -115,17 +126,32 @@ func confirm(prompt string) bool {
 	return ans == "y" || ans == "yes"
 }
 
-func printSummary(act actions.Action, r actions.Result, dryRun bool) {
-	fmt.Printf("\n%-8s | %-30s | %-8s | %s\n", "Action", "Chat Name", "Type", "Status")
-	fmt.Println(strings.Repeat("-", 70))
-	for _, o := range r.Outcomes {
+func printSummary(r render.Renderer, act actions.Action, res actions.Result, dryRun bool) {
+	headers := []string{"ACTION", "CHAT", "TYPE", "STATUS"}
+	rows := make([][]string, 0, len(res.Outcomes))
+	statuses := make([]string, 0, len(res.Outcomes))
+	for _, o := range res.Outcomes {
 		status := o.Status
 		if o.Err != nil && o.Status == "failed" {
 			status = "failed: " + o.Err.Error()
 		}
-		fmt.Printf("%-8s | %-30s | %-8s | %s\n", act.Verb, truncate(o.Dialog.Name, 30), o.Dialog.Type, status)
+		rows = append(rows, []string{act.Verb, truncate(o.Dialog.Name, 30), o.Dialog.Type.Short(), status})
+		statuses = append(statuses, o.Status)
 	}
-	fmt.Printf("\n%s\n", bulkSummaryLine(act, r, dryRun))
+	styleCell := func(rowIdx, col int) lipgloss.Style {
+		if col == 3 {
+			switch statuses[rowIdx] {
+			case "ok":
+				return lipgloss.NewStyle().Foreground(theme.Primary)
+			case "failed":
+				return lipgloss.NewStyle().Foreground(theme.Danger)
+			}
+		}
+		return lipgloss.NewStyle().Foreground(theme.Secondary)
+	}
+	fmt.Println()
+	fmt.Print(r.Table(headers, rows, styleCell))
+	fmt.Printf("\n%s\n", bulkSummaryLine(act, res, dryRun))
 }
 
 // bulkSummaryLine renders the final tally. In dry-run it must NOT read as a
@@ -154,5 +180,6 @@ func init() {
 	cleanCmd.Flags().StringVar(&cleanFilter, "filter", "", "filter expression")
 	cleanCmd.Flags().StringVar(&cleanAction, "action", "delete", "action: delete|leave|mute|block|clear|report")
 	cleanCmd.Flags().BoolVar(&cleanDeleted, "deleted", false, "only deleted-account DMs (shortcut for --filter=\"--deleted\")")
+	cleanCmd.Flags().BoolVar(&cleanPlain, "plain", false, "force plain summary output")
 	rootCmd.AddCommand(cleanCmd)
 }
