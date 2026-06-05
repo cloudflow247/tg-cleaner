@@ -51,6 +51,7 @@ func (m *Model) confirmFromDetail(a actions.Action) (tea.Model, tea.Cmd) {
 	}
 	m.pending = a
 	m.pendingTargets = []tgc.Dialog{d}
+	m.returnMode = modeList
 	m.mode = modeConfirm
 	return m, nil
 }

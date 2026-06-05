@@ -45,7 +45,7 @@ func (m *Model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "y", "Y":
 		return m.startAction()
 	case "n", "N", "esc":
-		m.mode = modeList
+		m.mode = m.returnMode
 		m.status = "cancelled"
 		return m, nil
 	}
@@ -60,7 +60,7 @@ func (m *Model) startAction() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	act := m.pending
-	opts := actions.Options{DryRun: m.dryRun}
+	opts := actions.Options{DryRun: m.dryRun, Revoke: m.revoke}
 	ch := make(chan progressMsg, 32)
 	m.progCh = ch
 	m.mode = modeRunning
@@ -133,7 +133,11 @@ func (m *Model) summaryView() string {
 	r := m.result
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", theme.Highlight.Render("Summary"))
-	fmt.Fprintf(&b, "  ✓ succeeded : %d\n", r.OK)
+	if m.dryRun {
+		fmt.Fprintf(&b, "  ~ would %-5s : %d  (DRY-RUN — nothing was changed)\n", m.pending.Verb, r.OK)
+	} else {
+		fmt.Fprintf(&b, "  ✓ succeeded : %d\n", r.OK)
+	}
 	fmt.Fprintf(&b, "  ✗ failed    : %d\n", r.Failed)
 	fmt.Fprintf(&b, "  – skipped   : %d\n\n", r.Skipped)
 
