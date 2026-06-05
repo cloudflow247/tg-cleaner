@@ -48,6 +48,11 @@ func newClient() (*telegram.Client, error) {
 	}
 	return telegram.NewClient(cfg.AppID, cfg.AppHash, telegram.Options{
 		SessionStorage: storage,
+		// Transparently wait out Telegram's FLOOD_WAIT rate limits on every RPC
+		// (dialog fetch as well as actions) instead of erroring out.
+		Middlewares: []telegram.Middleware{
+			floodWaitWaiter(notifyFloodWait),
+		},
 	}), nil
 }
 
