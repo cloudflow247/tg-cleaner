@@ -54,6 +54,25 @@ func (t DialogType) String() string {
 	}
 }
 
+// Short returns the compact lower-case tag used in the cockpit TYPE column and
+// CLI tables: dm, grp, ch, bot, saved.
+func (t DialogType) Short() string {
+	switch t {
+	case DM:
+		return "dm"
+	case Group:
+		return "grp"
+	case Channel:
+		return "ch"
+	case Bot:
+		return "bot"
+	case Saved:
+		return "saved"
+	default:
+		return "?"
+	}
+}
+
 // Dialog is tg-cleaner's flat, gotd-decoupled view of a Telegram dialog. The UI
 // and actions consume this; only this package maps it from raw MTProto types.
 type Dialog struct {
