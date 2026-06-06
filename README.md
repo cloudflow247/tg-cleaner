@@ -28,39 +28,63 @@ exactly what will change. Destructive actions cannot be undone.
 
 ---
 
-## Prerequisites
+## What's in this download
 
-- **Go 1.22+**
-- A Telegram **API ID** and **API Hash**:
-  1. Go to <https://my.telegram.org> and log in with your phone number.
-  2. Open **API development tools**.
-  3. Create an app (any title/short-name). Copy the **`api_id`** and **`api_hash`**.
-  4. Export them in your shell:
+```
+tg-cleaner/
+├── bin/                            # ready-to-run binaries — no toolchain needed
+│   ├── tg-cleaner-linux-amd64      #   Linux, Intel/AMD 64-bit
+│   ├── tg-cleaner-linux-arm64      #   Linux, ARM 64-bit (Raspberry Pi, etc.)
+│   ├── tg-cleaner-macos-arm64      #   macOS, Apple Silicon (M1/M2/M3/M4)
+│   ├── tg-cleaner-macos-amd64      #   macOS, Intel
+│   ├── tg-cleaner-windows-amd64.exe#   Windows 10/11, 64-bit
+│   └── SHA256SUMS.txt              #   integrity checksums (see Verify below)
+├── README.md             # this file
+├── tg-cleaner-prompt.md  # the original build spec (also in the Appendix below)
+├── main.go go.mod go.sum # full Go source — rebuild it yourself if you prefer
+├── cmd/  internal/       # source packages (CLI + TUI + Telegram client)
+└── docs/                 # design specs & implementation plans
+```
 
-     ```bash
-     export TG_API_ID=1234567
-     export TG_API_HASH=0123456789abcdef0123456789abcdef
-     ```
-
-     Add these to your `~/.bashrc` / `~/.zshrc` to persist them.
+Every binary is a self-contained **static** build with no runtime dependencies.
+Pick the one for your OS/CPU in [Run tg-cleaner](#run-tg-cleaner) — or
+[build from source](#building-from-source) on any other platform.
 
 ---
 
-## Install
+## Prerequisites
 
-**From source:**
+A Telegram **API ID** and **API Hash** (free, takes a minute) — required no
+matter how you run tg-cleaner:
 
-```bash
-git clone <this-repo> tg-cleaner && cd tg-cleaner
-go build -o tg-cleaner .
-./tg-cleaner --help
-```
+1. Go to <https://my.telegram.org> and log in with your phone number.
+2. Open **API development tools**.
+3. Create an app (any title/short-name). Copy the **`api_id`** and **`api_hash`**.
+4. Set them as environment variables for your shell:
 
-**With `go install`:**
+   **Linux / macOS** (bash/zsh):
+   ```bash
+   export TG_API_ID=1234567
+   export TG_API_HASH=0123456789abcdef0123456789abcdef
+   ```
+   Add these lines to `~/.bashrc` / `~/.zshrc` to persist them across sessions.
 
-```bash
-go install tg-cleaner@latest   # or your module path
-```
+   **Windows — PowerShell:**
+   ```powershell
+   $env:TG_API_ID="1234567"
+   $env:TG_API_HASH="0123456789abcdef0123456789abcdef"
+   ```
+   To persist across reboots: `setx TG_API_ID 1234567` and
+   `setx TG_API_HASH 0123456789abcdef0123456789abcdef` (then reopen the terminal).
+
+   **Windows — Command Prompt (cmd):**
+   ```bat
+   set TG_API_ID=1234567
+   set TG_API_HASH=0123456789abcdef0123456789abcdef
+   ```
+
+> Building from source additionally requires **Go 1.25+**. The prebuilt binary
+> needs no toolchain.
 
 > **Clipboard (optional):** the TUI's "copy ID" uses your system clipboard. On
 > Linux that needs `xclip`, `xsel`, or `wl-clipboard` installed; without one,
@@ -68,15 +92,127 @@ go install tg-cleaner@latest   # or your module path
 
 ---
 
+## Run tg-cleaner
+
+First make sure your `TG_API_ID` / `TG_API_HASH` are set (see
+[Prerequisites](#prerequisites)). Then run the binary for your OS/CPU from the
+`bin/` folder — no build step, no toolchain.
+
+> tg-cleaner is a **terminal** app. Run it from a real terminal — not by
+> double-clicking — so the interactive TUI and color rendering work.
+
+### 🐧 Linux
+
+Pick `tg-cleaner-linux-amd64` (Intel/AMD) or `tg-cleaner-linux-arm64` (ARM,
+e.g. Raspberry Pi). From the unzipped folder:
+
+```bash
+chmod +x ./bin/tg-cleaner-linux-amd64       # first time only
+./bin/tg-cleaner-linux-amd64 --help
+./bin/tg-cleaner-linux-amd64 auth           # log in once
+./bin/tg-cleaner-linux-amd64                # launch the interactive TUI
+```
+
+> Tip: copy it onto your `PATH` to type just `tg-cleaner`:
+> `sudo cp ./bin/tg-cleaner-linux-amd64 /usr/local/bin/tg-cleaner`.
+> Clipboard "copy ID" needs `xclip`, `xsel`, or `wl-clipboard`; without one the
+> ID is shown in the status bar instead.
+
+### 🍎 macOS
+
+Pick `tg-cleaner-macos-arm64` (**Apple Silicon** — M1/M2/M3/M4) or
+`tg-cleaner-macos-amd64` (**Intel**). In **Terminal**, from the unzipped folder:
+
+```bash
+chmod +x ./bin/tg-cleaner-macos-arm64                 # first time only
+xattr -d com.apple.quarantine ./bin/tg-cleaner-macos-arm64   # clear Gatekeeper flag
+./bin/tg-cleaner-macos-arm64 auth                     # log in once
+./bin/tg-cleaner-macos-arm64                          # launch the interactive TUI
+```
+
+> The `xattr` step is needed because the binary is downloaded and unsigned —
+> without it macOS shows *"cannot be opened because the developer cannot be
+> verified."* Clipboard "copy ID" works out of the box via the built-in
+> `pbcopy`. Not sure which chip you have?  → menu → **About This Mac**.
+
+### 🪟 Windows 10 / 11
+
+Use `tg-cleaner-windows-amd64.exe`. Open **PowerShell** (or **Windows
+Terminal**) in the unzipped folder:
+
+```powershell
+cd path\to\tg-cleaner
+.\bin\tg-cleaner-windows-amd64.exe --help
+.\bin\tg-cleaner-windows-amd64.exe auth      # log in once
+.\bin\tg-cleaner-windows-amd64.exe           # launch the interactive TUI
+```
+
+> Use **Windows Terminal** or **PowerShell** for proper colors and Unicode
+> (the legacy `conhost` console renders the banner poorly). SmartScreen may warn
+> on first run — choose **More info → Run anyway**. Throughout this README,
+> replace `./tg-cleaner …` with `.\bin\tg-cleaner-windows-amd64.exe …`.
+
+---
+
+## Verify your download (optional)
+
+`bin/SHA256SUMS.txt` holds the SHA-256 hash of every binary so you can confirm
+your copy wasn't corrupted or tampered with in transit.
+
+```bash
+cd bin
+sha256sum -c SHA256SUMS.txt        # Linux
+shasum -a 256 -c SHA256SUMS.txt    # macOS
+```
+
+```powershell
+# Windows PowerShell — compare against the matching line in SHA256SUMS.txt
+Get-FileHash .\bin\tg-cleaner-windows-amd64.exe -Algorithm SHA256
+```
+
+Each line should report `OK` (or the hashes should match). These binaries are
+**not** code-signed, so macOS Gatekeeper and Windows SmartScreen will still warn
+on first run — see the per-platform notes above.
+
+---
+
+## Building from source
+
+Any platform with [Go 1.25+](https://go.dev/dl/) installed. From the unzipped
+package directory:
+
+```bash
+go build -o tg-cleaner .          # Linux / macOS  →  ./tg-cleaner
+go build -o tg-cleaner.exe .      # Windows        →  .\tg-cleaner.exe
+```
+
+Or **cross-compile** one binary for another OS from a single machine:
+
+```bash
+GOOS=linux   GOARCH=amd64 go build -o tg-cleaner-linux       .
+GOOS=darwin  GOARCH=arm64 go build -o tg-cleaner-macos-arm64 .   # Apple Silicon
+GOOS=darwin  GOARCH=amd64 go build -o tg-cleaner-macos-intel .
+GOOS=windows GOARCH=amd64 go build -o tg-cleaner.exe         .
+```
+
+---
+
 ## Instructions (step by step)
+
+> The steps below write `tg-cleaner` for brevity. Substitute your platform's
+> binary from `bin/` (see [Run tg-cleaner](#run-tg-cleaner)) — or copy/rename it
+> to `tg-cleaner` (`tg-cleaner.exe` on Windows) so these commands work verbatim.
 
 Follow these in order the first time:
 
-1. **Get your API credentials** and export `TG_API_ID` / `TG_API_HASH`
+1. **Get your API credentials** and set `TG_API_ID` / `TG_API_HASH`
    (see [Prerequisites](#prerequisites)). Without them every command exits with a
    reminder pointing to my.telegram.org.
 
-2. **Build** the binary: `go build -o tg-cleaner .`
+2. **Pick your binary** from `bin/` for your OS/CPU and make it runnable
+   (`chmod +x` on Linux/macOS; clear quarantine on macOS). No build needed — see
+   [Run tg-cleaner](#run-tg-cleaner). Prefer to compile it yourself? See
+   [Building from source](#building-from-source).
 
 3. **Log in once:**
 
@@ -356,6 +492,240 @@ is instant even with thousands of chats. The header shows `loaded: N+…` while
 fetching and `loaded: N (all)` once complete. Headless commands
 (`list`/`stats`/`export`/`clean`) drain all pages before producing output. Bulk
 operations auto-pause and retry on `FLOOD_WAIT_X`.
+
+---
+
+## Appendix — original build prompt
+
+tg-cleaner was specced and generated from the prompt below (also shipped as
+`tg-cleaner-prompt.md` in this package). It records the intended design, stack,
+and full feature set — handy if you want to fork, extend, or regenerate the tool.
+
+<details>
+<summary><b>Click to expand the full build prompt</b></summary>
+
+### tg-cleaner — Claude Code Build Prompt
+> Telegram Chat Manager CLI · by **XLAB.CODES**
+
+---
+
+#### Overview
+
+Build a Telegram Chat Manager CLI tool in Go called **`tg-cleaner`** for the brand **XLAB.CODES**. This tool acts as a **user account** (not a bot) using the Telegram MTProto protocol to manage, filter, bulk delete, leave, block, and clean thousands of chats from the terminal.
+
+---
+
+#### Stack
+
+| Layer | Library |
+|---|---|
+| Telegram MTProto | `gotd/td` |
+| TUI framework | `charmbracelet/bubbletea` |
+| TUI styling | `charmbracelet/lipgloss` |
+| Boot banner / spinners | `pterm` |
+| CLI commands | `spf13/cobra` |
+| Session storage | Encrypted local file via `go-keyring` or AES file |
+
+---
+
+#### Boot Experience
+
+- On every launch, render a full-width ASCII banner: **`XLAB.CODES`** using block/figlet-style characters
+- Color: hacker green **`#00FF41`** on pure black **`#000000`**
+- Subtitle line beneath banner: `Telegram Chat Manager  •  by xlab.codes` in dim green **`#00A32A`**
+- Follow with an animated `connecting...` spinner (pterm) before the TUI loads
+- The banner must feel like a hacker terminal — Matrix / Mr. Robot aesthetic throughout
+
+---
+
+#### Auth (`tg-cleaner auth`)
+
+- Prompt for **phone number** (with country code)
+- Request OTP via Telegram
+- Handle **2FA password** if enabled on the account
+- Save session **encrypted locally** — reused on next run, no re-login required
+- `tg-cleaner logout` clears the saved session
+
+> **Note:** Requires a Telegram API ID + Hash from [my.telegram.org](https://my.telegram.org). The README must explain how to obtain these and set them via environment variables `TG_API_ID` and `TG_API_HASH`.
+
+---
+
+#### Main TUI (launches after auth)
+
+- Full-screen **paginated scrollable list** of all dialogs (DMs, groups, channels, bots, Saved Messages)
+- Fetch in **batches of 50** via `messages.getDialogs` with `offset_id` pagination — never loads everything at once
+- Each row displays:
+  - **Type icon**: 👤 DM · 👥 Group · 📢 Channel · 🤖 Bot · 🔖 Saved Messages
+  - **Chat name**
+  - **Last message preview** (truncated to fit terminal width)
+  - **Unread count** badge
+  - **Mute indicator** 🔇
+- **Sticky header**: current filter active + count of selected items + total dialogs loaded
+- **Status bar** at the bottom with all keybind hints
+
+---
+
+#### Filtering (real-time, as you type)
+
+Press `/` to open the filter bar. Supported filters:
+
+| Filter | Description |
+|---|---|
+| Name | Fuzzy match on chat/user name |
+| `--type=dm` | Direct messages only |
+| `--type=group` | Groups only |
+| `--type=channel` | Channels only |
+| `--type=bot` | Bots only |
+| Keyword | Match against last message text (e.g. `joined Telegram`, `left the group`) |
+| `--service` | Service/system messages only (e.g. "X joined Telegram") |
+| `--muted` | Muted chats only |
+| `--unread` | Unread chats only |
+| `--empty` | Chats with no messages exchanged |
+
+---
+
+#### Selection & Bulk Actions
+
+##### Selection Keys
+
+| Key | Action |
+|---|---|
+| `Space` | Toggle select single chat |
+| `A` | Select all currently visible / filtered results |
+| `Shift+A` | Select all loaded dialogs across all pages |
+| `Escape` | Deselect all |
+
+##### Bulk Action Keys (on selection)
+
+| Key | Action |
+|---|---|
+| `D` | **Delete** selected chats (with confirmation prompt) |
+| `L` | **Leave** selected groups / channels |
+| `M` | **Mute** selected chats |
+| `B` | **Block** selected users (DMs only) + optionally delete chat |
+| `C` | **Clear history** only — wipe messages but keep the chat |
+| `R` | **Report** selected chats / users as spam |
+| `E` | **Export** selected chat names + IDs to `.txt` or `.json` |
+
+---
+
+#### Individual Chat Actions (`Enter` on a chat)
+
+Opens a detail panel showing:
+- Full name, username, Telegram ID, type, member count, last active timestamp
+
+Actions available in detail view:
+- Delete · Leave · Mute · Block · Clear History · Report · Copy ID
+
+---
+
+#### Dry Run Mode
+
+- `--dry-run` flag available on **all destructive commands**
+- Previews exactly what would be deleted / left / blocked — **zero changes made**
+- Outputs a formatted summary table: `Action | Chat Name | Type | Status`
+
+---
+
+#### Cobra Subcommands
+
+| Command | Description |
+|---|---|
+| `tg-cleaner auth` | Login / re-authenticate |
+| `tg-cleaner logout` | Clear saved session |
+| `tg-cleaner list` | Non-interactive list to stdout (pipeable). Flags: `--type`, `--filter` |
+| `tg-cleaner clean` | Headless bulk clean. Flags: `--filter`, `--type`, `--dry-run`, `--yes` |
+| `tg-cleaner stats` | Show counts: total, DMs, groups, channels, bots, muted, unread |
+| `tg-cleaner export` | Export full dialog list. Flag: `--format=json\|txt` |
+| `tg-cleaner block` | Block a specific user. Flag: `--user=@username` |
+
+---
+
+#### Safety & UX
+
+- All destructive actions require a **`y/N` confirmation prompt** unless `--yes` / `-y` flag is passed
+- **Live progress bar** during bulk operations: `Deleting 47 / 200 chats...`
+- **Rate limit awareness**: auto-pause and retry when Telegram returns `FLOOD_WAIT_X`
+- After every bulk operation, show a **summary report**: succeeded / failed / skipped with reasons
+- Never crash silently — all errors displayed inline with clear, friendly messages
+
+---
+
+#### Aesthetics — Hacker Green on Black (throughout)
+
+All colors defined in a central `internal/theme/theme.go` file:
+
+| Token | Hex | Usage |
+|---|---|---|
+| Primary | `#00FF41` | Banner, selected items, borders, highlights |
+| Secondary | `#00A32A` | Dim text, subtitles, inactive rows |
+| Background | `#000000` | Pure black everywhere |
+| Selected BG | `#00FF41` | Row background when selected |
+| Selected FG | `#000000` | Black text on selected green row |
+| Border | `#00FF41` | All box-drawing chars `─│┌┐└┘` |
+
+- All **Lip Gloss** styles must be defined in `theme.go` — no hardcoded colors elsewhere
+- Icons rendered in color where the terminal supports true color
+- Matrix / Mr. Robot / hacker terminal aesthetic — intentional, consistent, unmistakable
+
+---
+
+#### Project Structure
+
+```
+tg-cleaner/
+├── cmd/
+│   ├── root.go          # Cobra root, persistent flags
+│   ├── auth.go          # tg-cleaner auth + logout
+│   ├── clean.go         # tg-cleaner clean (headless bulk)
+│   ├── list.go          # tg-cleaner list (stdout/pipe)
+│   ├── stats.go         # tg-cleaner stats
+│   ├── export.go        # tg-cleaner export
+│   └── block.go         # tg-cleaner block
+├── internal/
+│   ├── tg/
+│   │   ├── client.go    # gotd/td client init, connect
+│   │   ├── auth.go      # Phone + OTP + 2FA flow
+│   │   ├── session.go   # Encrypted session persistence
+│   │   └── dialogs.go   # Paginated dialog fetching
+│   ├── actions/
+│   │   ├── delete.go    # Delete chat logic
+│   │   ├── leave.go     # Leave group/channel logic
+│   │   ├── block.go     # Block user logic
+│   │   ├── mute.go      # Mute chat logic
+│   │   ├── clear.go     # Clear history logic
+│   │   └── report.go    # Report spam logic
+│   ├── ui/
+│   │   ├── model.go     # Root Bubble Tea model
+│   │   ├── list.go      # Paginated dialog list view
+│   │   ├── detail.go    # Individual chat detail view
+│   │   ├── filter.go    # Filter bar component
+│   │   └── confirm.go   # Confirmation prompt component
+│   └── theme/
+│       └── theme.go     # All Lip Gloss styles + color tokens
+├── main.go
+├── go.mod
+└── README.md
+```
+
+---
+
+#### README Requirements
+
+The `README.md` must include:
+
+1. **Prerequisites** — Go version, how to get `TG_API_ID` and `TG_API_HASH` from [my.telegram.org](https://my.telegram.org)
+2. **Install** — `go install` instructions + build from source
+3. **First-time setup** — `tg-cleaner auth` walkthrough
+4. **All commands** with flags and examples
+5. **Full keybinds reference table** for the TUI
+6. **Important notice** — this tool authenticates as a *user account*, not a bot. Use responsibly. Telegram may flag automated bulk actions; use `--dry-run` first.
+
+---
+
+> Built by **XLAB.CODES** · xlab.codes
+
+</details>
 
 ---
 

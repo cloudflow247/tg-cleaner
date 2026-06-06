@@ -10,7 +10,7 @@ const BannerArt = "" +
 	" ██╔██╗ ██║     ██╔══██║██╔══██╗\n" +
 	"██╔╝ ██╗███████╗██║  ██║██████╔╝\n" +
 	"╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝\n" +
-	"        C  L  E  A  N  E  R"
+	"      T G . C L E A N E R"
 
 // CompactBar renders the slim one-line branded header pinned to the top of
 // every non-hub TUI screen. stats is an optional right-hand status fragment
